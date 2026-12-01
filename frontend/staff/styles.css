@@ -1,0 +1,9 @@
+:root { font-family: Arial, sans-serif; color: #17233c; background: #f2f5f8; }
+body { margin: 0; }
+main { width: min(720px, calc(100% - 32px)); margin: 32px auto; }
+section, main > label { display: block; border: 1px solid #ccd6e2; border-radius: 12px; background: #fff; margin-bottom: 18px; padding: 18px; }
+form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+input, select, button { min-height: 44px; border: 1px solid #9aaabd; border-radius: 7px; padding: 8px 10px; font-size: 1rem; }
+button { background: #1769bd; color: #fff; font-weight: 700; cursor: pointer; }
+@media (max-width: 600px) { form { grid-template-columns: 1fr; } }
+

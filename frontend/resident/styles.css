@@ -1,0 +1,201 @@
+:root {
+  font-family: Arial, sans-serif;
+  color: #17233c;
+  background: #eef4fb;
+  --blue: #1769bd;
+  --blue-dark: #164a8a;
+  --red: #b42318;
+  --green: #18794e;
+  --gray: #4a5a70;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(160deg, #eef4fb, #fff);
+}
+
+button { font-family: inherit; }
+
+.resident-app {
+  width: min(760px, 100%);
+  min-height: 100vh;
+  margin: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+header { text-align: center; }
+.brand { margin: 0; font-size: clamp(2.5rem, 8vw, 3.25rem); font-weight: 800; color: var(--blue-dark); }
+.subtitle { margin: 4px 0 0; font-size: clamp(1.1rem, 4vw, 1.35rem); }
+
+.assistant-display {
+  width: 100%;
+  min-height: 180px;
+  border: 3px solid #c9d8ea;
+  border-radius: 20px;
+  background: #fff;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  box-shadow: 0 8px 24px rgba(23, 73, 138, .08);
+}
+
+.state-indicator {
+  min-height: 52px;
+  margin: auto;
+  border-radius: 999px;
+  padding: 10px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  background: #edf1f5;
+  color: var(--gray);
+}
+
+.state-indicator > span:first-child {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.state-listening { background: #fde4e2; color: var(--red); }
+.state-processing { background: #fff2cc; color: #7a5900; }
+.state-speaking { background: #dff2e8; color: var(--green); }
+.state-error { background: #fde4e2; color: var(--red); }
+.state-active { background: #dceafa; color: var(--blue-dark); }
+
+.state-listening > span:first-child { animation: pulse 1.2s infinite; }
+.state-processing > span:first-child { animation: spin 1s linear infinite; border-radius: 3px; }
+
+@keyframes pulse {
+  50% { box-shadow: 0 0 0 9px rgba(180, 35, 24, .16); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.answer {
+  margin: 0;
+  min-height: 72px;
+  font-size: clamp(1.35rem, 5vw, 1.75rem);
+  line-height: 1.35;
+  display: grid;
+  place-content: center;
+}
+
+.primary-controls {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(180px, 220px);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 6vw, 48px);
+}
+
+.power-button {
+  width: min(280px, 75vw);
+  height: min(280px, 75vw);
+  max-height: 280px;
+  max-width: 280px;
+  border: 10px solid #fff;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 12px 30px rgba(23, 73, 138, .28);
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  font-size: 1.45rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.power-button[aria-pressed="true"] {
+  background: var(--green);
+  box-shadow: 0 12px 30px rgba(24, 121, 78, .28);
+}
+
+.power-button:focus-visible,
+.volume-rocker button:focus-visible {
+  outline: 5px solid #ffbf47;
+  outline-offset: 4px;
+}
+
+.power-icon {
+  width: 46px;
+  height: 46px;
+  margin: auto;
+  border: 7px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  position: relative;
+}
+
+.power-icon::before {
+  content: "";
+  width: 7px;
+  height: 32px;
+  border-radius: 4px;
+  background: currentColor;
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  transform: translateX(-50%);
+}
+
+.volume-rocker {
+  height: 280px;
+  border: 3px solid #ccd8e6;
+  border-radius: 44px;
+  background: #fff;
+  display: grid;
+  grid-template-rows: 1fr 64px 1fr;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(23, 73, 138, .12);
+}
+
+.volume-rocker button {
+  border: 0;
+  background: #eef5fc;
+  color: var(--blue-dark);
+  font-size: 3.25rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.volume-rocker button:active { background: #d7e7f7; }
+
+#volumeValue {
+  display: grid;
+  place-content: center;
+  background: #fff;
+  border-block: 2px solid #ccd8e6;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--blue-dark);
+}
+
+@media (max-width: 620px) {
+  .resident-app { padding: 16px; gap: 16px; }
+  .assistant-display { min-height: 155px; }
+  .primary-controls {
+    grid-template-columns: minmax(190px, 238px) 116px;
+    gap: 12px;
+  }
+  .power-button { width: 238px; height: 238px; }
+  .volume-rocker { height: 238px; }
+}

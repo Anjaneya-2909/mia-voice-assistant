@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef4fb">
+  <title>MIA</title>
+  <link rel="stylesheet" href="/static/resident/styles.css">
+</head>
+<body>
+  <main
+    class="resident-app"
+    data-resident-id="mock-resident-01"
+    data-session-timeout-ms="30000"
+  >
+    <header>
+      <p class="brand">MIA</p>
+      <p class="subtitle">Mein Informationsassistent</p>
+    </header>
+
+    <section class="assistant-display" aria-live="polite" aria-atomic="true">
+      <div id="stateIndicator" class="state-indicator state-idle">
+        <span id="stateIcon" aria-hidden="true"></span>
+        <span id="stateLabel">Bereit</span>
+      </div>
+      <p id="answerText" class="answer">MIA ist ausgeschaltet.</p>
+    </section>
+
+    <div class="primary-controls" aria-label="Hauptbedienung">
+      <button id="powerButton" class="power-button" type="button" aria-pressed="false">
+        <span class="power-icon" aria-hidden="true"></span>
+        <span id="powerLabel">Einschalten</span>
+      </button>
+
+      <div class="volume-rocker" role="group" aria-label="Lautstärke">
+        <button id="volumeUpButton" type="button" aria-label="Lautstärke erhöhen">
+          <span aria-hidden="true">+</span>
+        </button>
+        <output id="volumeValue" aria-live="polite" aria-label="Aktuelle Lautstärke">70</output>
+        <button id="volumeDownButton" type="button" aria-label="Lautstärke verringern">
+          <span aria-hidden="true">-</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/resident/mock-service.js"></script>
+  <script src="/static/resident/app.js"></script>
+</body>
+</html>

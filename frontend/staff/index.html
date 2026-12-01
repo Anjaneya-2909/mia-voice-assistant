@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIA - Pflegepersonal</title>
+  <link rel="stylesheet" href="/static/staff/styles.css">
+</head>
+<body>
+  <main>
+    <h1>MIA - Inhalt verwalten</h1>
+    <label>Administrator-Schlüssel
+      <input id="adminKey" type="password" autocomplete="off">
+    </label>
+
+    <section>
+      <h2>Aktivität erstellen</h2>
+      <form id="activityForm">
+        <input name="title" placeholder="Titel" required>
+        <input name="date" type="date" required>
+        <input name="start_time" type="time">
+        <input name="location" placeholder="Ort">
+        <input name="description" placeholder="Beschreibung">
+        <button type="submit">Als Entwurf speichern</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Mahlzeit erstellen</h2>
+      <form id="mealForm">
+        <input name="date" type="date" required>
+        <select name="meal_type">
+          <option>Mittagessen</option>
+          <option>Abendessen</option>
+          <option>Frühstück</option>
+        </select>
+        <input name="option_description" placeholder="Speise" required>
+        <button type="submit">Als Entwurf speichern</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Entwurf veröffentlichen</h2>
+      <form id="publishForm">
+        <select name="kind">
+          <option value="activity">Aktivität</option>
+          <option value="meal">Mahlzeit</option>
+        </select>
+        <input name="id" type="number" min="1" placeholder="Eintrags-ID" required>
+        <button type="submit">Veröffentlichen</button>
+      </form>
+    </section>
+
+    <p id="message" role="status"></p>
+  </main>
+  <script src="/static/staff/app.js"></script>
+</body>
+</html>
+
