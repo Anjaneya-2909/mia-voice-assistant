@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from .db import db, init_db
 from .dialogue import recognize_intent, resolve_date
 
+from .session import session_manager     #rr
+
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC_DIR = ROOT / "frontend" / "resident"
@@ -137,21 +139,39 @@ def menus(date: str):
 
 @app.post("/v1/dialogue/turn")
 def dialogue_turn(turn: DialogueTurn):
+    session_id = turn.session_id or "default"       #rr
     intent = recognize_intent(turn.text)
     selected_date = resolve_date(turn.text)
     date_text = selected_date.isoformat()
     status = "ok"
 
+    
     if intent == "help":
         response = "Bitte nutzen Sie die Rufklingel oder wenden Sie sich an das Pflegepersonal. MIA kann keine medizinische Hilfe geben."
+
     elif intent == "repeat":
-        response = "Ich wiederhole die letzte Antwort."
-        return {"intent": intent, "response_text": response, "status": "repeat"}
+        response = session_manager.get_last_response(session_id)
+
+        if response is None:
+            response = "Es gibt noch keine vorherige Antwort zum Wiederholen."
+
+        return {
+            "intent": intent,
+            "response_text": response,
+            "status": "repeat"
+        }
+
     elif intent == "stop":
         response = "Die Wiedergabe wird gestoppt."
-        return {"intent": intent, "response_text": response, "status": "stop"}
+        return {
+            "intent": intent,
+            "response_text": response,
+            "status": "stop"
+        }
+
     elif intent == "date":
         response = f"Heute ist {weekday_name(selected_date)}, der {selected_date.strftime('%d.%m.%Y')}."
+
     elif intent == "activities":
         with db() as connection:
             rows = connection.execute(
@@ -163,14 +183,18 @@ def dialogue_turn(turn: DialogueTurn):
                 """,
                 (date_text,),
             ).fetchall()
+
         if not rows:
             response = f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Aktivitätsplan verfügbar. Bitte fragen Sie das Pflegepersonal."
             status = "no_data"
         else:
             response = format_activities(rows)
+
             if selected_date != date.today():
                 response = f"Am {weekday_name(selected_date)}: " + response
+
             status = "ok"
+
     elif intent == "meals":
         with db() as connection:
             rows = connection.execute(
@@ -182,21 +206,33 @@ def dialogue_turn(turn: DialogueTurn):
                 """,
                 (date_text,),
             ).fetchall()
+
         if not rows:
             response = f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Speiseplan verfügbar. Bitte fragen Sie das Pflegepersonal."
             status = "no_data"
         else:
-            meals = "; ".join(f"{row['meal_type']}: {row['option_description']}" for row in rows)
+            meals = "; ".join(
+                f"{row['meal_type']}: {row['option_description']}"
+                for row in rows
+            )
             response = f"Für {weekday_name(selected_date)} stehen auf dem Speiseplan: {meals}."
             status = "ok"
+
     elif intent == "follow_up":
         response = "Meinen Sie die nächste Aktivität? Bitte fragen Sie erneut nach dem Programm für heute."
         status = "clarification"
+
     else:
         response = "Das habe ich nicht verstanden. Bitte fragen Sie nach Aktivitäten, Mahlzeiten oder dem Datum."
         status = "clarification"
 
-    return {"intent": intent, "response_text": response, "status": status}
+    session_manager.save_response(session_id, response)
+
+    return {
+        "intent": intent,
+        "response_text": response,
+        "status": status
+    }
 
 
 @app.post("/v1/admin/activities")
