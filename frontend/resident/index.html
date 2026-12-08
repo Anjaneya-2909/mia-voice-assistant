@@ -8,11 +8,7 @@
   <link rel="stylesheet" href="/static/resident/styles.css">
 </head>
 <body>
-  <main
-    class="resident-app"
-    data-resident-id="mock-resident-01"
-    data-session-timeout-ms="30000"
-  >
+  <main class="resident-app">
     <header>
       <p class="brand">MIA</p>
       <p class="subtitle">Mein Informationsassistent</p>
@@ -23,13 +19,13 @@
         <span id="stateIcon" aria-hidden="true"></span>
         <span id="stateLabel">Bereit</span>
       </div>
-      <p id="answerText" class="answer">MIA ist ausgeschaltet.</p>
+      <p id="answerText" class="answer">Drücken Sie „Sprechen“, um MIA eine Frage zu stellen.</p>
     </section>
 
     <div class="primary-controls" aria-label="Hauptbedienung">
-      <button id="powerButton" class="power-button" type="button" aria-pressed="false">
-        <span class="power-icon" aria-hidden="true"></span>
-        <span id="powerLabel">Einschalten</span>
+      <button id="pushToTalkButton" class="push-to-talk-button" type="button">
+        <span class="mic-icon" aria-hidden="true"></span>
+        <span>Sprechen</span>
       </button>
 
       <div class="volume-rocker" role="group" aria-label="Lautstärke">
@@ -42,9 +38,12 @@
         </button>
       </div>
     </div>
+    <button id="speechRateButton" class="speech-rate-button" type="button" aria-pressed="false">
+      Langsamer sprechen
+    </button>
   </main>
 
-  <script src="/static/resident/mock-service.js"></script>
+  <script src="/static/resident/api-service.js"></script>
   <script src="/static/resident/app.js"></script>
 </body>
 </html>

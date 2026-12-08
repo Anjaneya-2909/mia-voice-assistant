@@ -1,11 +1,7 @@
-const app = document.querySelector(".resident-app");
-const residentId = app.dataset.residentId;
-const sessionTimeoutMs = Number(app.dataset.sessionTimeoutMs);
-
-const powerButton = document.querySelector("#powerButton");
-const powerLabel = document.querySelector("#powerLabel");
+const pushToTalkButton = document.querySelector("#pushToTalkButton");
 const volumeUpButton = document.querySelector("#volumeUpButton");
 const volumeDownButton = document.querySelector("#volumeDownButton");
+const speechRateButton = document.querySelector("#speechRateButton");
 const volumeValue = document.querySelector("#volumeValue");
 const stateIndicator = document.querySelector("#stateIndicator");
 const stateLabel = document.querySelector("#stateLabel");
@@ -14,13 +10,30 @@ const answerText = document.querySelector("#answerText");
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
-let isPoweredOn = false;
 let recognition = null;
-let sessionTimer = null;
+let currentUtterance = null;
+let isProcessing = false;
+let isSlowSpeech = false;
 let volume = readVolume();
 
+function getSessionId() {
+  let sessionId = window.localStorage.getItem("mia-session-id");
+  if (!sessionId) {
+    sessionId = window.crypto && typeof window.crypto.randomUUID === "function"
+      ? window.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    window.localStorage.setItem("mia-session-id", sessionId);
+  }
+  return sessionId;
+}
+
+const sessionId = getSessionId();
+
 function readVolume() {
-  const stored = Number(window.localStorage.getItem("mia-volume"));
+  const savedVolume = window.localStorage.getItem("mia-volume");
+  if (savedVolume === null) return 70;
+
+  const stored = Number(savedVolume);
   return Number.isFinite(stored) && stored >= 0 && stored <= 100 ? stored : 70;
 }
 
@@ -37,15 +50,6 @@ function setState(state, label, answer = "") {
   if (answer) answerText.textContent = answer;
 }
 
-function resetSessionTimer() {
-  window.clearTimeout(sessionTimer);
-  if (isPoweredOn) {
-    sessionTimer = window.setTimeout(() => {
-      powerOff();
-    }, sessionTimeoutMs);
-  }
-}
-
 function stopRecognition() {
   if (!recognition) return;
   recognition.onresult = null;
@@ -59,43 +63,50 @@ function stopRecognition() {
   recognition = null;
 }
 
-function stopSpeech() {
-  window.speechSynthesis.cancel();
-}
-
-function powerOff() {
-  isPoweredOn = false;
-  window.clearTimeout(sessionTimer);
-  stopRecognition();
-  stopSpeech();
-  powerButton.setAttribute("aria-pressed", "false");
-  powerLabel.textContent = "Einschalten";
-  setState("idle", "Bereit", "MIA ist ausgeschaltet.");
-}
-
 function speak(message, onFinished) {
-  if (!isPoweredOn) return;
-  stopSpeech();
+  if (
+    !window.speechSynthesis ||
+    typeof window.SpeechSynthesisUtterance !== "function"
+  ) {
+    setState("error", "Sprachausgabe nicht verfügbar", message);
+    pushToTalkButton.disabled = false;
+    if (typeof onFinished === "function") onFinished();
+    return;
+  }
+
+  currentUtterance = null;
+  window.speechSynthesis.cancel();
   setState("speaking", "Spricht", message);
 
   const utterance = new SpeechSynthesisUtterance(message);
+  currentUtterance = utterance;
   utterance.lang = "de-DE";
   utterance.volume = volume / 100;
-  utterance.rate = 0.95;
+  utterance.rate = isSlowSpeech ? 0.75 : 1;
+  pushToTalkButton.disabled = false;
   utterance.onend = () => {
+    if (currentUtterance !== utterance) return;
+    currentUtterance = null;
+    setState("active", "Bereit", "Drücken Sie „Sprechen“, um eine Frage zu stellen.");
     if (typeof onFinished === "function") onFinished();
   };
   utterance.onerror = () => {
-    if (!isPoweredOn) return;
-    setState("error", "Fehler", "Die Ausgabe ist nicht verfügbar.");
+    if (currentUtterance !== utterance) return;
+    currentUtterance = null;
+    setState("error", "Sprachausgabe nicht verfügbar", message);
+    pushToTalkButton.disabled = false;
+    if (typeof onFinished === "function") onFinished();
   };
   window.speechSynthesis.speak(utterance);
 }
 
 function startListening() {
-  if (!isPoweredOn) return;
-  resetSessionTimer();
-  setState("active", "Bereit zum Zuhören");
+  if (isProcessing || recognition) return;
+
+  if (currentUtterance) {
+    currentUtterance = null;
+    window.speechSynthesis.cancel();
+  }
 
   if (!SpeechRecognition) {
     setState(
@@ -106,117 +117,100 @@ function startListening() {
     return;
   }
 
-  stopRecognition();
-  recognition = new SpeechRecognition();
-  recognition.lang = "de-DE";
-  recognition.interimResults = false;
-  recognition.continuous = false;
+  const currentRecognition = new SpeechRecognition();
+  recognition = currentRecognition;
+  currentRecognition.lang = "de-DE";
+  currentRecognition.interimResults = false;
+  currentRecognition.continuous = false;
+  pushToTalkButton.disabled = true;
 
-  recognition.onstart = () => {
-    if (!isPoweredOn) return;
+  currentRecognition.onstart = () => {
     setState("listening", "Hört zu", "Bitte sprechen Sie jetzt.");
   };
 
-  recognition.onresult = async (event) => {
-    if (!isPoweredOn) return;
-    resetSessionTimer();
+  currentRecognition.onresult = async (event) => {
+    isProcessing = true;
     const transcript = event.results[0][0].transcript;
     stopRecognition();
     setState("processing", "Verarbeitet", transcript);
 
     const normalized = transcript.toLowerCase();
-    if (
-      normalized.includes("nein") ||
-      normalized.includes("auf wiedersehen") ||
-      normalized.includes("sitzung beenden")
-    ) {
-      speak("Alles klar. Auf Wiedersehen!", () => powerOff());
-      return;
-    }
-
-    if (
-      normalized.includes("ausmachen") ||
-      normalized.includes("ausschalten") ||
-      normalized.includes("stopp")
-    ) {
-      speak("MIA wird ausgeschaltet.", () => powerOff());
+    if (normalized.includes("stopp")) {
+      setState("active", "Bereit", "Die Wiedergabe wurde gestoppt.");
+      isProcessing = false;
+      pushToTalkButton.disabled = false;
       return;
     }
 
     try {
-      const result = await window.MiaMockService.turn({
-        residentId,
+      const result = await window.MiaApiService.turn({
+        sessionId,
         text: transcript
       });
-
-      if (!isPoweredOn) return;
-      if (result.sessionResidentId !== residentId) {
-        throw new Error("Resident mismatch");
-      }
-
       speak(result.responseText, () => {
-        if (!isPoweredOn) return;
-        speak(
-          "Kann ich Ihnen noch bei etwas helfen?",
-          () => startListening()
-        );
+        pushToTalkButton.disabled = false;
       });
-    } catch (_) {
-      if (!isPoweredOn) return;
-      speak(
-        "Die Antwort ist gerade nicht verfügbar. Bitte wenden Sie sich an das Pflegepersonal.",
-        () => startListening()
-      );
+    } catch (error) {
+      console.error("MIA dialogue request failed:", error);
+      speak("Die Antwort ist gerade nicht verfügbar. Bitte wenden Sie sich an das Pflegepersonal.", () => {
+        pushToTalkButton.disabled = false;
+      });
+    } finally {
+      isProcessing = false;
     }
   };
 
-  recognition.onerror = () => {
-    if (!isPoweredOn) return;
+  currentRecognition.onerror = (event) => {
+    const permissionDenied =
+      event.error === "not-allowed" || event.error === "service-not-allowed";
     setState(
       "error",
-      "Nichts verstanden",
-      "Bitte drücken Sie Einschalten, wenn MIA die Sitzung wiederholen soll."
+      permissionDenied ? "Mikrofon nicht verfügbar" : "Nichts verstanden",
+      permissionDenied
+        ? "Bitte erlauben Sie den Mikrofonzugriff in Ihrem Browser."
+        : "Bitte drücken Sie „Sprechen“ und versuchen Sie es erneut."
     );
+    pushToTalkButton.disabled = false;
   };
 
-  recognition.onend = () => {
-    recognition = null;
+  currentRecognition.onend = () => {
+    if (recognition === currentRecognition) recognition = null;
+    if (!isProcessing) pushToTalkButton.disabled = false;
   };
 
   try {
-    recognition.start();
+    currentRecognition.start();
   } catch (_) {
+    recognition = null;
+    pushToTalkButton.disabled = false;
     setState("error", "Fehler", "Die Spracherkennung konnte nicht gestartet werden.");
   }
 }
 
-function powerOn() {
-  if (isPoweredOn) return;
-  isPoweredOn = true;
-  powerButton.setAttribute("aria-pressed", "true");
-  powerLabel.textContent = "Ausschalten";
-  resetSessionTimer();
-  speak("Guten Tag! Wie kann ich Ihnen helfen?", () => startListening());
-}
-
-powerButton.addEventListener("click", () => {
-  if (isPoweredOn) powerOff();
-  else powerOn();
-});
+pushToTalkButton.addEventListener("click", startListening);
 
 volumeUpButton.addEventListener("click", () => {
   const nextVolume = setVolume(volume + 10);
-  if (isPoweredOn) {
-    stopSpeech();
-    speak(`Lautstärke ${nextVolume}.`, () => startListening());
+  if (window.speechSynthesis && window.speechSynthesis.speaking) {
+    speak(`Lautstärke ${nextVolume}.`);
   }
 });
 
 volumeDownButton.addEventListener("click", () => {
   const nextVolume = setVolume(volume - 10);
-  if (isPoweredOn) {
-    stopSpeech();
-    speak(`Lautstärke ${nextVolume}.`, () => startListening());
+  if (window.speechSynthesis && window.speechSynthesis.speaking) {
+    speak(`Lautstärke ${nextVolume}.`);
+  }
+});
+
+speechRateButton.addEventListener("click", () => {
+  isSlowSpeech = !isSlowSpeech;
+  speechRateButton.setAttribute("aria-pressed", String(isSlowSpeech));
+  speechRateButton.textContent = isSlowSpeech
+    ? "Normales Sprechtempo"
+    : "Langsamer sprechen";
+  if (window.speechSynthesis && window.speechSynthesis.speaking) {
+    speak(isSlowSpeech ? "Ich spreche jetzt langsamer." : "Ich spreche jetzt im normalen Tempo.");
   }
 });
 

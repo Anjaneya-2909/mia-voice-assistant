@@ -106,7 +106,7 @@ header { text-align: center; }
   gap: clamp(18px, 6vw, 48px);
 }
 
-.power-button {
+.push-to-talk-button {
   width: min(280px, 75vw);
   height: min(280px, 75vw);
   max-height: 280px;
@@ -124,36 +124,45 @@ header { text-align: center; }
   cursor: pointer;
 }
 
-.power-button[aria-pressed="true"] {
-  background: var(--green);
-  box-shadow: 0 12px 30px rgba(24, 121, 78, .28);
-}
-
-.power-button:focus-visible,
+.push-to-talk-button:focus-visible,
+.speech-rate-button:focus-visible,
 .volume-rocker button:focus-visible {
   outline: 5px solid #ffbf47;
   outline-offset: 4px;
 }
 
-.power-icon {
-  width: 46px;
-  height: 46px;
+.push-to-talk-button:disabled { cursor: wait; }
+
+.mic-icon {
+  width: 28px;
+  height: 40px;
   margin: auto;
-  border: 7px solid currentColor;
-  border-top-color: transparent;
-  border-radius: 50%;
+  border: 5px solid currentColor;
+  border-radius: 16px;
   position: relative;
 }
 
-.power-icon::before {
+.mic-icon::before {
   content: "";
-  width: 7px;
-  height: 32px;
-  border-radius: 4px;
+  width: 44px;
+  height: 28px;
+  border: 5px solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 24px 24px;
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+}
+
+.mic-icon::after {
+  content: "";
+  width: 5px;
+  height: 12px;
   background: currentColor;
   position: absolute;
   left: 50%;
-  top: -16px;
+  bottom: -16px;
   transform: translateX(-50%);
 }
 
@@ -179,6 +188,21 @@ header { text-align: center; }
 
 .volume-rocker button:active { background: #d7e7f7; }
 
+.speech-rate-button {
+  width: min(340px, 100%);
+  min-height: 60px;
+  padding: 12px 20px;
+  border: 3px solid #ccd8e6;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--blue-dark);
+  font-size: 1.15rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.speech-rate-button[aria-pressed="true"] { background: #dceafa; }
+
 #volumeValue {
   display: grid;
   place-content: center;
@@ -193,9 +217,18 @@ header { text-align: center; }
   .resident-app { padding: 16px; gap: 16px; }
   .assistant-display { min-height: 155px; }
   .primary-controls {
-    grid-template-columns: minmax(190px, 238px) 116px;
+    grid-template-columns: minmax(0, 1fr) 90px;
     gap: 12px;
   }
-  .power-button { width: 238px; height: 238px; }
-  .volume-rocker { height: 238px; }
+  .push-to-talk-button {
+    width: min(220px, 58vw);
+    height: min(220px, 58vw);
+  }
+  .volume-rocker { height: min(220px, 58vw); }
+  .speech-rate-button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state-listening > span:first-child,
+  .state-processing > span:first-child { animation: none; }
 }
