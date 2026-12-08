@@ -13,9 +13,72 @@
       <input id="adminKey" type="password" autocomplete="off">
     </label>
 
+    <section aria-labelledby="residentsHeading">
+      <h2 id="residentsHeading">Bewohner verwalten</h2>
+      <div class="resident-search">
+        <label for="residentSearch">Bewohner suchen</label>
+        <input id="residentSearch" type="search" placeholder="Name oder ID">
+        <button id="searchResidentsButton" type="button">Suchen</button>
+      </div>
+      <ul id="residentList" class="resident-list" aria-live="polite"></ul>
+
+      <h3 id="residentFormHeading">Bewohner hinzufügen</h3>
+      <form id="residentForm">
+        <input id="residentId" name="id" type="hidden">
+        <label>Vollständiger Name
+          <input name="full_name" required maxlength="200">
+        </label>
+        <label>Alter
+          <input name="age" type="number" min="0" max="130">
+        </label>
+        <label>Geburtsdatum
+          <input name="date_of_birth" type="date">
+        </label>
+        <label>Zimmernummer
+          <input name="room_number" maxlength="50">
+        </label>
+        <label>Bevorzugter Name
+          <input name="preferred_name" maxlength="100">
+        </label>
+        <label>Sprache
+          <select name="preferred_language">
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </label>
+        <label>Sprechtempo
+          <input name="voice_rate" type="number" min="0.5" max="2" step="0.1" value="1">
+        </label>
+        <label>Lautstärke
+          <input name="voice_volume" type="number" min="0" max="100" value="70">
+        </label>
+        <label>Allgemeine Hinweise
+          <textarea name="general_notes" maxlength="2000"></textarea>
+        </label>
+        <label>Notfallkontakt (falls erforderlich und autorisiert)
+          <input name="emergency_contact" maxlength="300">
+        </label>
+        <label class="checkbox-label">
+          <input name="emergency_contact_authorized" type="checkbox">
+          Autorisierung zur Speicherung dieses Notfallkontakts liegt vor
+        </label>
+        <button id="saveResidentButton" type="submit">Bewohner speichern</button>
+        <button id="cancelResidentEditButton" type="button" hidden>Bearbeitung abbrechen</button>
+      </form>
+      <p id="residentMessage" role="status"></p>
+      <p id="deviceMessage" role="status"></p>
+      <p class="privacy-note">Nur notwendige Informationen eintragen. Bewohnerdaten nicht in öffentlichen Demos verwenden.</p>
+    </section>
+
     <section>
       <h2>Aktivität erstellen</h2>
       <form id="activityForm">
+        <label>Bewohner
+          <select id="activityResidentId" name="resident_id" required>
+            <option value="">Bewohner auswählen</option>
+          </select>
+        </label>
         <input name="title" placeholder="Titel" required>
         <input name="date" type="date" required>
         <input name="start_time" type="time">

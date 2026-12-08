@@ -3,7 +3,25 @@ body { margin: 0; }
 main { width: min(720px, calc(100% - 32px)); margin: 32px auto; }
 section, main > label { display: block; border: 1px solid #ccd6e2; border-radius: 12px; background: #fff; margin-bottom: 18px; padding: 18px; }
 form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-input, select, button { min-height: 44px; border: 1px solid #9aaabd; border-radius: 7px; padding: 8px 10px; font-size: 1rem; }
+form label { display: grid; gap: 6px; }
+.checkbox-label { grid-template-columns: auto 1fr; align-items: center; }
+.checkbox-label input { min-height: 24px; width: 24px; }
+input, select, textarea, button { min-height: 44px; border: 1px solid #9aaabd; border-radius: 7px; padding: 8px 10px; font: inherit; }
+textarea { min-height: 88px; resize: vertical; }
 button { background: #1769bd; color: #fff; font-weight: 700; cursor: pointer; }
-@media (max-width: 600px) { form { grid-template-columns: 1fr; } }
+
+.resident-search { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 16px; }
+.resident-search label { grid-column: 1 / -1; }
+.resident-list { display: grid; gap: 10px; margin: 0 0 20px; padding: 0; list-style: none; }
+.resident-list li { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; border: 1px solid #d6e0ea; border-radius: 8px; padding: 12px; }
+.resident-list p { margin: 4px 0 0; }
+.resident-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.resident-actions button { min-height: 44px; }
+.privacy-note { color: #4a5a70; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 4px solid #ffbf47; outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  form { grid-template-columns: 1fr; }
+  .resident-list li { grid-template-columns: 1fr; }
+}
 

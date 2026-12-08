@@ -58,7 +58,64 @@ def init_db():
                 record_changed TEXT NOT NULL,
                 timestamp TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS residents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                age INTEGER,
+                date_of_birth TEXT,
+                room_number TEXT,
+                preferred_language TEXT NOT NULL DEFAULT 'de',
+                preferred_name TEXT,
+                voice_rate REAL NOT NULL DEFAULT 1.0,
+                voice_volume INTEGER NOT NULL DEFAULT 70,
+                general_notes TEXT,
+                emergency_contact TEXT,
+                emergency_contact_authorized INTEGER NOT NULL DEFAULT 0
+                    CHECK (emergency_contact_authorized IN (0, 1)),
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_time TEXT NOT NULL,
+                updated_time TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS resident_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                resident_id INTEGER NOT NULL REFERENCES residents(id),
+                label TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_time TEXT NOT NULL,
+                last_used_time TEXT
+            );
             """
+        )
+        resident_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(residents)").fetchall()
+        }
+        if "emergency_contact_authorized" not in resident_columns:
+            connection.execute(
+                """
+                ALTER TABLE residents
+                ADD COLUMN emergency_contact_authorized INTEGER NOT NULL DEFAULT 0
+                    CHECK (emergency_contact_authorized IN (0, 1))
+                """
+            )
+        activity_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(activities)").fetchall()
+        }
+        if "resident_id" not in activity_columns:
+            connection.execute(
+                "ALTER TABLE activities ADD COLUMN resident_id INTEGER REFERENCES residents(id)"
+            )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_activities_resident_date "
+            "ON activities(resident_id, date, status)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_resident_devices_resident "
+            "ON resident_devices(resident_id, is_active)"
         )
         seed_demo_data(connection)
 

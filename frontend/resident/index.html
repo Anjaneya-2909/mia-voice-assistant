@@ -41,6 +41,15 @@
     <button id="speechRateButton" class="speech-rate-button" type="button" aria-pressed="false">
       Langsamer sprechen
     </button>
+    <details class="device-setup">
+      <summary>Gerät durch Pflegepersonal einrichten</summary>
+      <form id="deviceSetupForm">
+        <label for="deviceTokenInput">Gerätezugangscode</label>
+        <input id="deviceTokenInput" type="password" autocomplete="off">
+        <button type="submit">Gerät speichern</button>
+        <p id="deviceSetupMessage" role="status"></p>
+      </form>
+    </details>
   </main>
 
   <script src="/static/resident/api-service.js"></script>

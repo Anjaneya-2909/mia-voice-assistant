@@ -2,6 +2,10 @@ const pushToTalkButton = document.querySelector("#pushToTalkButton");
 const volumeUpButton = document.querySelector("#volumeUpButton");
 const volumeDownButton = document.querySelector("#volumeDownButton");
 const speechRateButton = document.querySelector("#speechRateButton");
+const deviceSetupForm = document.querySelector("#deviceSetupForm");
+const deviceSetup = document.querySelector(".device-setup");
+const deviceTokenInput = document.querySelector("#deviceTokenInput");
+const deviceSetupMessage = document.querySelector("#deviceSetupMessage");
 const volumeValue = document.querySelector("#volumeValue");
 const stateIndicator = document.querySelector("#stateIndicator");
 const stateLabel = document.querySelector("#stateLabel");
@@ -28,6 +32,11 @@ function getSessionId() {
 }
 
 const sessionId = getSessionId();
+
+function focusDeviceSetup() {
+  deviceSetup.open = true;
+  deviceTokenInput.focus();
+}
 
 function readVolume() {
   const savedVolume = window.localStorage.getItem("mia-volume");
@@ -103,6 +112,16 @@ function speak(message, onFinished) {
 function startListening() {
   if (isProcessing || recognition) return;
 
+  if (!window.MiaApiService.hasDeviceToken()) {
+    setState(
+      "error",
+      "Gerät nicht eingerichtet",
+      "Bitte bitten Sie das Pflegepersonal, dieses Gerät einzurichten."
+    );
+    focusDeviceSetup();
+    return;
+  }
+
   if (currentUtterance) {
     currentUtterance = null;
     window.speechSynthesis.cancel();
@@ -152,6 +171,16 @@ function startListening() {
       });
     } catch (error) {
       console.error("MIA dialogue request failed:", error);
+      if (error.status === 401) {
+        setState(
+          "error",
+          "Gerätezuordnung ungültig",
+          "Bitte bitten Sie das Pflegepersonal, dieses Gerät neu einzurichten."
+        );
+        focusDeviceSetup();
+        pushToTalkButton.disabled = false;
+        return;
+      }
       speak("Die Antwort ist gerade nicht verfügbar. Bitte wenden Sie sich an das Pflegepersonal.", () => {
         pushToTalkButton.disabled = false;
       });
@@ -188,6 +217,20 @@ function startListening() {
 }
 
 pushToTalkButton.addEventListener("click", startListening);
+
+deviceSetupForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const token = deviceTokenInput.value.trim();
+  if (!token) {
+    deviceSetupMessage.textContent = "Bitte geben Sie den Gerätezugangscode ein.";
+    deviceTokenInput.focus();
+    return;
+  }
+  window.MiaApiService.saveDeviceToken(token);
+  deviceTokenInput.value = "";
+  deviceSetupMessage.textContent = "Dieses Gerät wurde eingerichtet.";
+  setState("active", "Bereit", "Drücken Sie „Sprechen“, um eine Frage zu stellen.");
+});
 
 volumeUpButton.addEventListener("click", () => {
   const nextVolume = setVolume(volume + 10);

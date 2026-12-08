@@ -1,5 +1,9 @@
 import os
+import sqlite3
 import tempfile
+from datetime import date
+
+import pytest
 
 
 fd, db_path = tempfile.mkstemp(suffix=".db")
@@ -8,10 +12,40 @@ os.environ["MIA_DB_PATH"] = db_path
 
 from fastapi.testclient import TestClient
 
+import backend.app.db as db_module
 from backend.app.main import app
 
 
 client = TestClient(app)
+
+
+@pytest.fixture
+def admin_headers(monkeypatch):
+    key = "test-admin-key"
+    monkeypatch.setenv("MIA_ADMIN_API_KEY", key)
+    return {"X-Admin-Key": key}
+
+
+def create_resident_device(admin_headers, full_name="Test Resident"):
+    resident_response = client.post(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        json={"full_name": full_name, "age": 82, "room_number": "R-101"},
+    )
+    assert resident_response.status_code == 200
+    resident_id = resident_response.json()["id"]
+    device_response = client.post(
+        f"/v1/admin/residents/{resident_id}/devices",
+        headers=admin_headers,
+        json={"label": "Test tablet"},
+    )
+    assert device_response.status_code == 200
+    return resident_id, device_response.json()["device_token"]
+
+
+@pytest.fixture
+def resident_device(admin_headers):
+    return create_resident_device(admin_headers)
 
 
 def test_health():
@@ -20,25 +54,58 @@ def test_health():
     assert response.json()["status"] == "ok"
 
 
-def test_activity_dialogue():
-    response = client.post("/v1/dialogue/turn", json={"text": "Was gibt es heute?"})
+def test_activity_dialogue(admin_headers, resident_device):
+    resident_id, device_token = resident_device
+    activity_response = client.post(
+        "/v1/admin/activities",
+        headers=admin_headers,
+        json={
+            "resident_id": resident_id,
+            "title": "Spaziergang",
+            "date": date.today().isoformat(),
+            "start_time": "10:00",
+            "location": "Innenhof",
+        },
+    )
+    assert activity_response.status_code == 200
+    client.post(
+        "/v1/admin/publish",
+        headers=admin_headers,
+        json={"kind": "activity", "id": activity_response.json()["id"]},
+    )
+
+    response = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device_token},
+        json={"text": "Was gibt es heute?", "session_id": "test-session"},
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["intent"] == "activities"
     assert data["status"] == "ok"
-    assert "Musikstunde" in data["response_text"]
+    assert "Spaziergang" in data["response_text"]
 
 
-def test_meal_dialogue():
-    response = client.post("/v1/dialogue/turn", json={"text": "Was gibt es zum Mittagessen?"})
+def test_meal_dialogue(resident_device):
+    _, device_token = resident_device
+    response = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device_token},
+        json={"text": "Was gibt es zum Mittagessen?"},
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["intent"] == "meals"
     assert "Gemüseauflauf" in data["response_text"]
 
 
-def test_help_dialogue_is_safe():
-    response = client.post("/v1/dialogue/turn", json={"text": "Ich brauche Hilfe"})
+def test_help_dialogue_is_safe(resident_device):
+    _, device_token = resident_device
+    response = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device_token},
+        json={"text": "Ich brauche Hilfe"},
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["intent"] == "help"
@@ -46,10 +113,268 @@ def test_help_dialogue_is_safe():
     assert "medizinische" in data["response_text"]
 
 
-def test_unknown_dialogue_clarifies():
-    response = client.post("/v1/dialogue/turn", json={"text": "Erzähl mir einen Witz"})
+def test_unknown_dialogue_clarifies(resident_device):
+    _, device_token = resident_device
+    response = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device_token},
+        json={"text": "Erzähl mir einen Witz"},
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["intent"] == "unknown"
     assert data["status"] == "clarification"
+
+
+def test_admin_can_search_update_and_deactivate_residents(admin_headers):
+    created = client.post(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        json={
+            "full_name": "Ada Example",
+            "age": 84,
+            "preferred_name": "Ada",
+            "voice_rate": 0.8,
+            "voice_volume": 60,
+        },
+    )
+    assert created.status_code == 200
+    resident_id = created.json()["id"]
+
+    search = client.get(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        params={"q": "Ada"},
+    )
+    assert [resident["id"] for resident in search.json()["residents"]] == [resident_id]
+
+    updated = client.put(
+        f"/v1/admin/residents/{resident_id}",
+        headers=admin_headers,
+        json={
+            "full_name": "Ada Example",
+            "age": 84,
+            "preferred_name": "Ada",
+            "room_number": "204",
+            "voice_rate": 0.9,
+            "voice_volume": 75,
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["room_number"] == "204"
+    assert updated.json()["voice_volume"] == 75
+
+    deactivated = client.post(
+        f"/v1/admin/residents/{resident_id}/deactivate",
+        headers=admin_headers,
+    )
+    assert deactivated.status_code == 200
+    inactive_search = client.get(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        params={"q": "Ada", "include_inactive": "true"},
+    )
+    assert inactive_search.json()["residents"][0]["is_active"] is False
+
+
+def test_resident_profile_validation_requires_age_or_authorized_contact(admin_headers):
+    missing_age = client.post(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        json={"full_name": "No Age"},
+    )
+    assert missing_age.status_code == 422
+
+    unauthorized_contact = client.post(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        json={
+            "full_name": "No Consent",
+            "age": 80,
+            "emergency_contact": "Example contact",
+        },
+    )
+    assert unauthorized_contact.status_code == 422
+
+    authorized_contact = client.post(
+        "/v1/admin/residents",
+        headers=admin_headers,
+        json={
+            "full_name": "Authorized Contact",
+            "age": 80,
+            "emergency_contact": "Example contact",
+            "emergency_contact_authorized": True,
+        },
+    )
+    assert authorized_contact.status_code == 200
+    assert authorized_contact.json()["emergency_contact_authorized"] is True
+
+
+def test_device_token_is_required_and_revocable(admin_headers, resident_device):
+    resident_id, device_token = resident_device
+    without_token = client.post(
+        "/v1/dialogue/turn",
+        json={"text": "Was gibt es heute?"},
+    )
+    assert without_token.status_code == 401
+
+    invalid_token = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": "invalid"},
+        json={"text": "Was gibt es heute?"},
+    )
+    assert invalid_token.status_code == 401
+
+    valid_token = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device_token},
+        json={"text": "Was gibt es heute?"},
+    )
+    assert valid_token.status_code == 200
+
+    device = client.post(
+        f"/v1/admin/residents/{resident_id}/devices",
+        headers=admin_headers,
+        json={"label": "Revoked tablet"},
+    ).json()
+    revoked = client.delete(
+        f"/v1/admin/devices/{device['device_id']}",
+        headers=admin_headers,
+    )
+    assert revoked.status_code == 200
+    rejected = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": device["device_token"]},
+        json={"text": "Was gibt es heute?"},
+    )
+    assert rejected.status_code == 401
+
+
+def test_repeat_response_is_isolated_by_device_and_session(admin_headers, resident_device):
+    resident_id, token = resident_device
+    no_previous_answer = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": token},
+        json={"text": "Bitte wiederholen", "session_id": "session-a"},
+    )
+    assert "keine vorherige Antwort" in no_previous_answer.json()["response_text"]
+
+    activity = client.post(
+        "/v1/admin/activities",
+        headers=admin_headers,
+        json={
+            "resident_id": resident_id,
+            "title": "Frühstück",
+            "date": date.today().isoformat(),
+            "start_time": "08:00",
+            "location": "Speisesaal",
+        },
+    ).json()
+    client.post(
+        "/v1/admin/publish",
+        headers=admin_headers,
+        json={"kind": "activity", "id": activity["id"]},
+    )
+    previous_answer = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": token},
+        json={"text": "Was gibt es heute?", "session_id": "session-a"},
+    ).json()["response_text"]
+    repeated_answer = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": token},
+        json={"text": "Bitte wiederholen", "session_id": "session-a"},
+    ).json()["response_text"]
+    assert repeated_answer == previous_answer
+
+    _, other_token = create_resident_device(admin_headers, "Other Resident")
+    other_session_answer = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": other_token},
+        json={"text": "Bitte wiederholen", "session_id": "session-a"},
+    ).json()["response_text"]
+    assert "keine vorherige Antwort" in other_session_answer
+
+
+def test_devices_only_receive_their_residents_activities(admin_headers):
+    resident_a, token_a = create_resident_device(admin_headers, "Resident A")
+    resident_b, token_b = create_resident_device(admin_headers, "Resident B")
+    for resident_id, title in (
+        (resident_a, "Physiotherapie A"),
+        (resident_b, "Physiotherapie B"),
+    ):
+        created = client.post(
+            "/v1/admin/activities",
+            headers=admin_headers,
+            json={
+                "resident_id": resident_id,
+                "title": title,
+                "date": date.today().isoformat(),
+                "start_time": "11:00",
+                "location": "Therapieraum",
+            },
+        )
+        assert created.status_code == 200
+        published = client.post(
+            "/v1/admin/publish",
+            headers=admin_headers,
+            json={"kind": "activity", "id": created.json()["id"]},
+        )
+        assert published.status_code == 200
+
+    answer_a = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": token_a},
+        json={"text": "Was gibt es heute?"},
+    ).json()["response_text"]
+    answer_b = client.post(
+        "/v1/dialogue/turn",
+        headers={"X-MIA-Device-Token": token_b},
+        json={"text": "Was gibt es heute?"},
+    ).json()["response_text"]
+    assert "Physiotherapie A" in answer_a
+    assert "Physiotherapie B" not in answer_a
+    assert "Physiotherapie B" in answer_b
+    assert "Physiotherapie A" not in answer_b
+
+
+def test_existing_resident_table_adds_authorization_column(tmp_path, monkeypatch):
+    db_path = tmp_path / "legacy.db"
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE residents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                age INTEGER,
+                date_of_birth TEXT,
+                room_number TEXT,
+                preferred_language TEXT NOT NULL DEFAULT 'de',
+                preferred_name TEXT,
+                voice_rate REAL NOT NULL DEFAULT 1.0,
+                voice_volume INTEGER NOT NULL DEFAULT 70,
+                general_notes TEXT,
+                emergency_contact TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_time TEXT NOT NULL,
+                updated_time TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO residents (full_name, created_time, updated_time)
+            VALUES ('Existing Resident', datetime('now'), datetime('now'))
+            """
+        )
+
+    monkeypatch.setattr(db_module, "DB_PATH", str(db_path))
+    db_module.init_db()
+
+    with db_module.db() as connection:
+        resident = connection.execute(
+            "SELECT full_name, emergency_contact_authorized FROM residents"
+        ).fetchone()
+    assert resident["full_name"] == "Existing Resident"
+    assert resident["emergency_contact_authorized"] == 0
 
