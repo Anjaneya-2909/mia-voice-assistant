@@ -1,3 +1,22 @@
 # MIA synthetic development dataset
 
-Draft for team review. No real resident records or transcripts. Research codes refer to anonymized interview files held separately; review permission before public release. All profiles, numeric voice settings, locations, times, menus and private appointments are fictional test values. Activity types are informed by qualitative interviews. Weekday integers use Python convention (Monday=0). The importer should materialize one seven-day period, not imply recurrence support. Profile interests and test scenarios are metadata, not current database columns. Dialogue target intents describe desired behavior, not necessarily current API names. No device credentials, clinical data or automatic reminders are included.
+This dataset is intended for prototype development, demonstration and automated testing.
+
+All resident profiles, names, room numbers, voice preferences, activity schedules, locations, menus and personal appointments are fictional.
+
+The activity catalogue is informed by aggregated qualitative user research. Individual research findings and participant references are maintained separately and are not distributed with this dataset.
+
+## Dataset contents
+
+- `residents.json`: 3 synthetic resident profiles.
+- `activities.json`: 38 shared and personal activities.
+- `meals.json`: 14 meal entries.
+- `dialogue_examples.json`: 8 synthetic dialogue examples.
+
+Weekday integers follow the Python convention (Monday=0).
+
+The importer materializes one seven-day period. Recurring schedules are not yet implemented.
+
+Profile interests and test scenarios are development metadata. Dialogue target intents may describe planned functionality.
+
+No real resident records, transcripts, device credentials or clinical data are included.
