@@ -195,7 +195,8 @@ residentForm.addEventListener("submit", async (event) => {
 
 document.querySelector("#cancelResidentEditButton").addEventListener("click", resetResidentForm);
 document.querySelector("#searchResidentsButton").addEventListener("click", loadResidents);
-adminKey.addEventListener("change", loadResidents);
+adminKey.addEventListener("change", () => { loadResidents(); loadSchedule(); });
+adminKey.addEventListener("input", () => { scheduleRequest++; scheduleList.replaceChildren(); scheduleMessage.textContent = "Schlüssel bestätigen, um den Plan zu laden."; });
 
 document.querySelector("#activityForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -207,6 +208,7 @@ document.querySelector("#activityForm").addEventListener("submit", async (event)
       body: data
     });
     message.textContent = `Entwurf gespeichert. ID ${result.id}.`;
+    await loadSchedule();
   } catch (error) {
     message.textContent = error.message;
   }
@@ -221,6 +223,7 @@ document.querySelector("#mealForm").addEventListener("submit", async (event) => 
       body: data
     });
     message.textContent = `Entwurf gespeichert. ID ${result.id}.`;
+    await loadSchedule();
   } catch (error) {
     message.textContent = error.message;
   }
@@ -236,9 +239,78 @@ document.querySelector("#publishForm").addEventListener("submit", async (event) 
       body: data
     });
     message.textContent = `Eintrag ${result.id} veröffentlicht.`;
+    await loadSchedule();
   } catch (error) {
     message.textContent = error.message;
   }
 });
 
+const scheduleDate = document.querySelector("#scheduleDate");
+const scheduleList = document.querySelector("#scheduleList");
+const scheduleMessage = document.querySelector("#scheduleMessage");
+let scheduleRequest = 0;
+function localISO(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function weekStart(value) {
+  const d = new Date(value + "T12:00:00");
+  d.setDate(d.getDate() - (d.getDay()+6)%7);
+  return d;
+}
+function addDays(d, n) {
+  const result = new Date(d); result.setDate(result.getDate()+n); return result;
+}
+function element(tag, text, cls) {
+  const node = document.createElement(tag); node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function renderSchedule(data, start) {
+  scheduleList.replaceChildren();
+  for (let i=0; i<7; i++) {
+    const day = addDays(start,i), key = localISO(day);
+    const block = element("article", "", "schedule-day");
+    block.append(element("h3", day.toLocaleDateString("de-DE", {weekday:"long", day:"2-digit", month:"2-digit", year:"numeric"})));
+    for (const [heading, rows, activity] of [["Aktivitäten",data.activities,true],["Speiseplan",data.meals,false]]) {
+      block.append(element("h4",heading));
+      const entries = rows.filter(row => row.date === key);
+      if (!entries.length) block.append(element("p","Keine Einträge."));
+      for (const row of entries) {
+        const entry = element("div","","schedule-entry");
+        entry.append(element("strong", activity ? `${row.start_time || "Ohne Uhrzeit"}${row.end_time ? "–"+row.end_time : ""} · ${row.title}` : row.meal_type));
+        entry.append(element("p", activity ? [row.resident_id === null ? "Alle Bewohner" : row.resident_name || `Bewohner ${row.resident_id}`,row.location,row.description].filter(Boolean).join(" · ") : row.option_description));
+        entry.append(element("small", `ID ${row.id} · ${row.status === "published" ? "Veröffentlicht" : row.status === "draft" ? "Entwurf" : row.status}`));
+        block.append(entry);
+      }
+    }
+    scheduleList.append(block);
+  }
+}
+async function loadSchedule() {
+  const request = ++scheduleRequest;
+  scheduleList.replaceChildren();
+  if (!adminKey.value.trim()) { scheduleMessage.textContent = "Bitte Administrator-Schlüssel eingeben."; return; }
+  if (!scheduleDate.value) { scheduleMessage.textContent = "Bitte Datum auswählen."; return; }
+  const start = weekStart(scheduleDate.value);
+  const params = new URLSearchParams({start_date:localISO(start),end_date:localISO(addDays(start,6))});
+  scheduleMessage.textContent = "Plan wird geladen …";
+  try {
+    const data = await requestJson(`/v1/admin/schedule?${params}`);
+    if (request !== scheduleRequest) return;
+    renderSchedule(data,start);
+    scheduleMessage.textContent = `${data.activities.length} Aktivitäten · ${data.meals.length} Mahlzeiten`;
+  } catch (error) {
+    if (request === scheduleRequest) scheduleMessage.textContent = error.message;
+  }
+}
+scheduleDate.value = localISO(new Date());
+scheduleDate.addEventListener("change",loadSchedule);
+document.querySelector("#refreshSchedule").addEventListener("click",loadSchedule);
+for (const [id,delta] of [["previousWeek",-7],["nextWeek",7]]) {
+  document.querySelector("#"+id).addEventListener("click",()=>{
+    scheduleDate.value = localISO(addDays(weekStart(scheduleDate.value || localISO(new Date())),delta));
+    loadSchedule();
+  });
+}
 loadResidents();
+loadSchedule();

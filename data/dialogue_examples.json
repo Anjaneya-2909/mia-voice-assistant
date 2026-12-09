@@ -1,0 +1,42 @@
+[
+  {
+    "text": "Was haben wir heute für einen Tag?",
+    "target_intent": "date",
+    "synthetic": true
+  },
+  {
+    "text": "Was gibt es heute für eine Beschäftigung?",
+    "target_intent": "activities",
+    "synthetic": true
+  },
+  {
+    "text": "Was gibt es heute zu Mittag?",
+    "target_intent": "meals",
+    "synthetic": true
+  },
+  {
+    "text": "Wann ist wieder Singen?",
+    "target_intent": "activity_search",
+    "synthetic": true
+  },
+  {
+    "text": "Was kommt als Nächstes?",
+    "target_intent": "next_activity",
+    "synthetic": true
+  },
+  {
+    "text": "Kannst du das wiederholen?",
+    "target_intent": "repeat",
+    "synthetic": true
+  },
+  {
+    "text": "Ich möchte heute nicht teilnehmen.",
+    "target_intent": "decline_activity",
+    "synthetic": true
+  },
+  {
+    "text": "Ich brauche Hilfe.",
+    "target_intent": "help",
+    "synthetic": true
+  }
+]

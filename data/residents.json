@@ -1,0 +1,50 @@
+[
+  {
+    "key": "demo_1",
+    "full_name": "Erika Beispiel",
+    "age": 82,
+    "room_number": "DEMO-101",
+    "preferred_name": "Erika",
+    "preferred_language": "de",
+    "voice_rate": 1,
+    "voice_volume": 70,
+    "synthetic": true,
+    "test_scenario": "independent",
+    "interests": [
+      "quiz",
+      "bowling"
+    ]
+  },
+  {
+    "key": "demo_2",
+    "full_name": "Helga Beispiel",
+    "age": 78,
+    "room_number": "DEMO-102",
+    "preferred_name": "Helga",
+    "preferred_language": "de",
+    "voice_rate": 0.85,
+    "voice_volume": 80,
+    "synthetic": true,
+    "test_scenario": "voice_first",
+    "interests": [
+      "singing",
+      "bingo"
+    ]
+  },
+  {
+    "key": "demo_3",
+    "full_name": "Karl Beispiel",
+    "age": 85,
+    "room_number": "DEMO-103",
+    "preferred_name": "Karl",
+    "preferred_language": "de",
+    "voice_rate": 0.8,
+    "voice_volume": 80,
+    "synthetic": true,
+    "test_scenario": "repeat",
+    "interests": [
+      "games",
+      "singing"
+    ]
+  }
+]

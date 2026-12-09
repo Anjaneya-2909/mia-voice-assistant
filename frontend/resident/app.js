@@ -11,11 +11,11 @@ const stateIndicator = document.querySelector("#stateIndicator");
 const stateLabel = document.querySelector("#stateLabel");
 const answerText = document.querySelector("#answerText");
 
-const SpeechRecognition =
-  window.SpeechRecognition || window.webkitSpeechRecognition;
-
-let recognition = null;
-let currentUtterance = null;
+let recorder = null;
+let recordingTimer = null;
+let currentAudio = null;
+let speechRequest = null;
+let audioUrl = null;
 let isProcessing = false;
 let isSlowSpeech = false;
 let volume = readVolume();
@@ -50,6 +50,7 @@ function setVolume(nextVolume) {
   volume = Math.max(0, Math.min(100, nextVolume));
   window.localStorage.setItem("mia-volume", String(volume));
   volumeValue.textContent = String(volume);
+  if (currentAudio) currentAudio.volume = volume / 100;
   return volume;
 }
 
@@ -59,160 +60,186 @@ function setState(state, label, answer = "") {
   if (answer) answerText.textContent = answer;
 }
 
-function stopRecognition() {
-  if (!recognition) return;
-  recognition.onresult = null;
-  recognition.onerror = null;
-  recognition.onend = null;
-  try {
-    recognition.abort();
-  } catch (_) {
-    // The browser may already have stopped recognition.
+function stopSpeech() {
+  if (speechRequest) speechRequest.abort();
+  speechRequest = null;
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.removeAttribute("src");
+    currentAudio.load();
+    currentAudio = null;
   }
-  recognition = null;
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = null;
 }
 
-function speak(message, onFinished) {
-  if (
-    !window.speechSynthesis ||
-    typeof window.SpeechSynthesisUtterance !== "function"
-  ) {
+async function speak(message, onFinished) {
+  stopSpeech();
+  const request = new AbortController();
+  speechRequest = request;
+  setState("processing", "Sprachausgabe wird vorbereitet", message);
+  pushToTalkButton.disabled = false;
+  try {
+    const blob = await window.MiaApiService.synthesize(message, request.signal);
+    if (speechRequest !== request) return;
+    audioUrl = URL.createObjectURL(blob);
+    const audio = new Audio(audioUrl);
+    currentAudio = audio;
+    audio.volume = volume / 100;
+    audio.playbackRate = isSlowSpeech ? 0.75 : 1;
+    audio.onended = () => {
+      if (currentAudio !== audio) return;
+      stopSpeech();
+      setState("active", "Bereit", "Drücken Sie „Sprechen“, um eine Frage zu stellen.");
+      if (typeof onFinished === "function") onFinished();
+    };
+    audio.onerror = () => {
+      if (currentAudio !== audio) return;
+      stopSpeech();
+      setState("error", "Sprachausgabe nicht verfügbar", message);
+    };
+    setState("speaking", "Spricht", message);
+    await audio.play();
+  } catch (error) {
+    if (speechRequest !== request) return;
+    stopSpeech();
+    if (error.status === 401 || error.status === 403) focusDeviceSetup();
     setState("error", "Sprachausgabe nicht verfügbar", message);
-    pushToTalkButton.disabled = false;
     if (typeof onFinished === "function") onFinished();
+  }
+}
+
+async function startListening() {
+  if (recorder && recorder.state === "recording") {
+    pushToTalkButton.disabled = true;
+    recorder.stop();
     return;
   }
-
-  currentUtterance = null;
-  window.speechSynthesis.cancel();
-  setState("speaking", "Spricht", message);
-
-  const utterance = new SpeechSynthesisUtterance(message);
-  currentUtterance = utterance;
-  utterance.lang = "de-DE";
-  utterance.volume = volume / 100;
-  utterance.rate = isSlowSpeech ? 0.75 : 1;
-  pushToTalkButton.disabled = false;
-  utterance.onend = () => {
-    if (currentUtterance !== utterance) return;
-    currentUtterance = null;
-    setState("active", "Bereit", "Drücken Sie „Sprechen“, um eine Frage zu stellen.");
-    if (typeof onFinished === "function") onFinished();
-  };
-  utterance.onerror = () => {
-    if (currentUtterance !== utterance) return;
-    currentUtterance = null;
-    setState("error", "Sprachausgabe nicht verfügbar", message);
-    pushToTalkButton.disabled = false;
-    if (typeof onFinished === "function") onFinished();
-  };
-  window.speechSynthesis.speak(utterance);
-}
-
-function startListening() {
-  if (isProcessing || recognition) return;
-
+  if (isProcessing || recorder) return;
   if (!window.MiaApiService.hasDeviceToken()) {
-    setState(
-      "error",
-      "Gerät nicht eingerichtet",
-      "Bitte bitten Sie das Pflegepersonal, dieses Gerät einzurichten."
-    );
+    setState("error", "Gerät nicht eingerichtet", "Bitte bitten Sie das Pflegepersonal, dieses Gerät einzurichten.");
     focusDeviceSetup();
     return;
   }
-
-  if (currentUtterance) {
-    currentUtterance = null;
-    window.speechSynthesis.cancel();
-  }
-
-  if (!SpeechRecognition) {
-    setState(
-      "error",
-      "Spracherkennung nicht verfügbar",
-      "Bitte aktivieren Sie MIA in einem Browser mit deutscher Spracherkennung."
-    );
+  stopSpeech();
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    setState("error", "Mikrofon nicht verfügbar", "Bitte verwenden Sie einen unterstützten Browser.");
     return;
   }
-
-  const currentRecognition = new SpeechRecognition();
-  recognition = currentRecognition;
-  currentRecognition.lang = "de-DE";
-  currentRecognition.interimResults = false;
-  currentRecognition.continuous = false;
+  isProcessing = true;
   pushToTalkButton.disabled = true;
-
-  currentRecognition.onstart = () => {
-    setState("listening", "Hört zu", "Bitte sprechen Sie jetzt.");
-  };
-
-  currentRecognition.onresult = async (event) => {
-    isProcessing = true;
-    const transcript = event.results[0][0].transcript;
-    stopRecognition();
-    setState("processing", "Verarbeitet", transcript);
-
-    const normalized = transcript.toLowerCase();
-    if (normalized.includes("stopp")) {
-      setState("active", "Bereit", "Die Wiedergabe wurde gestoppt.");
+  let stream;
+  let audioContext;
+  let silenceTimer;
+  const chunks = [];
+  let failed = false;
+  function cleanup() {
+    clearInterval(silenceTimer);
+    if (audioContext) audioContext.close().catch(() => {});
+    clearTimeout(recordingTimer);
+    recordingTimer = null;
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    recorder = null;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const options = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? { mimeType: "audio/webm;codecs=opus" } : undefined;
+    const current = new MediaRecorder(stream, options);
+    recorder = current;
+    current.ondataavailable = event => {
+      if (event.data.size) chunks.push(event.data);
+    };
+    current.onerror = () => {
+      failed = true;
+      cleanup();
       isProcessing = false;
       pushToTalkButton.disabled = false;
-      return;
-    }
-
-    try {
-      const result = await window.MiaApiService.turn({
-        sessionId,
-        text: transcript
-      });
-      speak(result.responseText, () => {
+      setState("error", "Aufnahme fehlgeschlagen", "Bitte versuchen Sie es erneut.");
+    };
+    current.onstop = async () => {
+      if (failed) return;
+      cleanup();
+      pushToTalkButton.disabled = true;
+      setState("processing", "Verarbeitet", "Ihre Frage wird erkannt.");
+      try {
+        const audio = new Blob(chunks, { type: current.mimeType || "audio/webm" });
+        if (!audio.size) throw new Error("Keine Audiodaten vorhanden.");
+        const transcript = await window.MiaApiService.transcribe(audio);
+        if (!transcript) {
+          setState("error", "Nichts verstanden", "Bitte versuchen Sie es erneut.");
+          return;
+        }
+        setState("processing", "Verarbeitet", transcript);
+        if (transcript.toLowerCase().includes("stopp")) {
+          setState("active", "Bereit", "Die Wiedergabe wurde gestoppt.");
+          return;
+        }
+        const result = await window.MiaApiService.turn({ sessionId, text: transcript });
+        speak(result.responseText);
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) {
+          setState("error", "Gerätezuordnung ungültig", "Bitte bitten Sie das Pflegepersonal, dieses Gerät neu einzurichten.");
+          focusDeviceSetup();
+        } else {
+          setState("error", "Fehler", error.message || "Bitte versuchen Sie es erneut.");
+        }
+      } finally {
+        isProcessing = false;
         pushToTalkButton.disabled = false;
-      });
-    } catch (error) {
-      console.error("MIA dialogue request failed:", error);
-      if (error.status === 401) {
-        setState(
-          "error",
-          "Gerätezuordnung ungültig",
-          "Bitte bitten Sie das Pflegepersonal, dieses Gerät neu einzurichten."
-        );
-        focusDeviceSetup();
-        pushToTalkButton.disabled = false;
-        return;
       }
-      speak("Die Antwort ist gerade nicht verfügbar. Bitte wenden Sie sich an das Pflegepersonal.", () => {
-        pushToTalkButton.disabled = false;
-      });
-    } finally {
-      isProcessing = false;
+    };
+    current.start();
+    setState("listening", "Hört zu", "Bitte sprechen Sie jetzt. MIA erkennt automatisch, wenn Sie fertig sind.");
+    pushToTalkButton.disabled = false;
+    recordingTimer = setTimeout(() => {
+      if (current.state === "recording") {
+        pushToTalkButton.disabled = true;
+        current.stop();
+      }
+    }, 30000);
+    // Detect speech followed by silence; never stop on initial silence alone.
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) {
+        audioContext = new AudioContext();
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        let heardSpeech = false;
+        let lastVoice = performance.now();
+        let voicedFrames = 0;
+        audioContext.resume().catch(() => {});
+        silenceTimer = setInterval(() => {
+          if (current.state !== "recording" || audioContext.state !== "running") return;
+          analyser.getFloatTimeDomainData(samples);
+          let energy = 0;
+          for (const sample of samples) energy += sample * sample;
+          const rms = Math.sqrt(energy / samples.length);
+          const now = performance.now();
+          if (rms >= 0.015) {
+            voicedFrames++;
+            if (voicedFrames >= 2) heardSpeech = true;
+            lastVoice = now;
+          } else {
+            voicedFrames = 0;
+            if (heardSpeech && now - lastVoice >= 1500) {
+              pushToTalkButton.disabled = true;
+              current.stop();
+            }
+          }
+        }, 50);
+      }
+    } catch (error) {
+      console.warn("Automatic silence detection unavailable", error);
+      // Manual stop and maximum recording timeout remain available.
     }
-  };
-
-  currentRecognition.onerror = (event) => {
-    const permissionDenied =
-      event.error === "not-allowed" || event.error === "service-not-allowed";
-    setState(
-      "error",
-      permissionDenied ? "Mikrofon nicht verfügbar" : "Nichts verstanden",
-      permissionDenied
-        ? "Bitte erlauben Sie den Mikrofonzugriff in Ihrem Browser."
-        : "Bitte drücken Sie „Sprechen“ und versuchen Sie es erneut."
-    );
+  } catch (error) {
+    cleanup();
+    isProcessing = false;
     pushToTalkButton.disabled = false;
-  };
-
-  currentRecognition.onend = () => {
-    if (recognition === currentRecognition) recognition = null;
-    if (!isProcessing) pushToTalkButton.disabled = false;
-  };
-
-  try {
-    currentRecognition.start();
-  } catch (_) {
-    recognition = null;
-    pushToTalkButton.disabled = false;
-    setState("error", "Fehler", "Die Spracherkennung konnte nicht gestartet werden.");
+    setState("error", "Mikrofon nicht verfügbar", "Bitte erlauben Sie den Mikrofonzugriff und versuchen Sie es erneut.");
   }
 }
 
@@ -232,19 +259,8 @@ deviceSetupForm.addEventListener("submit", (event) => {
   setState("active", "Bereit", "Drücken Sie „Sprechen“, um eine Frage zu stellen.");
 });
 
-volumeUpButton.addEventListener("click", () => {
-  const nextVolume = setVolume(volume + 10);
-  if (window.speechSynthesis && window.speechSynthesis.speaking) {
-    speak(`Lautstärke ${nextVolume}.`);
-  }
-});
-
-volumeDownButton.addEventListener("click", () => {
-  const nextVolume = setVolume(volume - 10);
-  if (window.speechSynthesis && window.speechSynthesis.speaking) {
-    speak(`Lautstärke ${nextVolume}.`);
-  }
-});
+volumeUpButton.addEventListener("click", () => setVolume(volume + 10));
+volumeDownButton.addEventListener("click", () => setVolume(volume - 10));
 
 speechRateButton.addEventListener("click", () => {
   isSlowSpeech = !isSlowSpeech;
@@ -252,9 +268,7 @@ speechRateButton.addEventListener("click", () => {
   speechRateButton.textContent = isSlowSpeech
     ? "Normales Sprechtempo"
     : "Langsamer sprechen";
-  if (window.speechSynthesis && window.speechSynthesis.speaking) {
-    speak(isSlowSpeech ? "Ich spreche jetzt langsamer." : "Ich spreche jetzt im normalen Tempo.");
-  }
+  if (currentAudio) currentAudio.playbackRate = isSlowSpeech ? 0.75 : 1;
 });
 
 setVolume(volume);

@@ -25,3 +25,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .resident-list li { grid-template-columns: 1fr; }
 }
 
+
+.schedule-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+.schedule-controls label { display:grid; gap:4px; }
+.schedule-day { border-top:1px solid #ccd6e2; padding:12px 0; }
+.schedule-day h4 { margin:12px 0 6px; }
+.schedule-entry { padding:8px 12px; margin:6px 0; background:#f2f5f8; border-radius:7px; overflow-wrap:anywhere; }
+.schedule-entry p { margin:4px 0; }
+.schedule-entry small { color:#4a5a70; }

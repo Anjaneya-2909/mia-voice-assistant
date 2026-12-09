@@ -1,0 +1,100 @@
+[
+  {
+    "weekday": 0,
+    "meal_type": "Mittagessen",
+    "option_description": "Gemüseauflauf",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 0,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 1,
+    "meal_type": "Mittagessen",
+    "option_description": "Kartoffeln mit Gemüse",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 1,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 2,
+    "meal_type": "Mittagessen",
+    "option_description": "Nudeln mit Tomatensoße",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 2,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 3,
+    "meal_type": "Mittagessen",
+    "option_description": "Reis mit Gemüse",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 3,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 4,
+    "meal_type": "Mittagessen",
+    "option_description": "Fisch mit Kartoffeln",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 4,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 5,
+    "meal_type": "Mittagessen",
+    "option_description": "Linseneintopf",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 5,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 6,
+    "meal_type": "Mittagessen",
+    "option_description": "Gemüsesuppe",
+    "status": "published",
+    "synthetic": true
+  },
+  {
+    "weekday": 6,
+    "meal_type": "Abendessen",
+    "option_description": "Brot mit Käse und Gurke",
+    "status": "published",
+    "synthetic": true
+  }
+]

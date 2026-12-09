@@ -1,0 +1,3 @@
+# MIA synthetic development dataset
+
+Draft for team review. No real resident records or transcripts. Research codes refer to anonymized interview files held separately; review permission before public release. All profiles, numeric voice settings, locations, times, menus and private appointments are fictional test values. Activity types are informed by qualitative interviews. Weekday integers use Python convention (Monday=0). The importer should materialize one seven-day period, not imply recurrence support. Profile interests and test scenarios are metadata, not current database columns. Dialogue target intents describe desired behavior, not necessarily current API names. No device credentials, clinical data or automatic reminders are included.

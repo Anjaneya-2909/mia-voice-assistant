@@ -13,6 +13,18 @@
       <input id="adminKey" type="password" autocomplete="off">
     </label>
 
+    <section aria-labelledby="scheduleHeading">
+      <h2 id="scheduleHeading">Wochenplan &amp; Speiseplan</h2>
+      <div class="schedule-controls">
+        <button id="previousWeek" type="button">Vorherige Woche</button>
+        <label>Woche auswählen <input id="scheduleDate" type="date"></label>
+        <button id="nextWeek" type="button">Nächste Woche</button>
+        <button id="refreshSchedule" type="button">Aktualisieren</button>
+      </div>
+      <p id="scheduleMessage" role="status"></p>
+      <div id="scheduleList"></div>
+    </section>
+
     <section aria-labelledby="residentsHeading">
       <h2 id="residentsHeading">Bewohner verwalten</h2>
       <div class="resident-search">

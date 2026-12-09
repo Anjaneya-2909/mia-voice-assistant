@@ -378,3 +378,83 @@ def test_existing_resident_table_adds_authorization_column(tmp_path, monkeypatch
     assert resident["full_name"] == "Existing Resident"
     assert resident["emergency_contact_authorized"] == 0
 
+
+
+def test_merged_speech_requires_device(resident_device):
+    files = {'audio': ('empty.ogg', b'', 'audio/ogg')}
+    assert client.post('/v1/speech/transcribe', files=files).status_code == 401
+    assert client.post('/v1/speech/transcribe', files=files, headers={'X-MIA-Device-Token': resident_device[1]}).status_code == 422
+
+
+def test_merged_date_and_meal_filter(resident_device):
+    headers = {'X-MIA-Device-Token': resident_device[1]}
+    assert client.get('/v1/activities?date=2026-02-30', headers=headers).status_code == 422
+    response = client.get('/v1/menus', params={'date': date.today().isoformat(), 'meal_type': 'Mittagessen'}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()['meals']
+    assert all(m['meal_type'] == 'Mittagessen' for m in response.json()['meals'])
+    result = client.post('/v1/dialogue/turn', headers=headers, json={'text':'Was passiert am 30.02.2026?'})
+    assert result.json()['status'] == 'clarification'
+
+
+def test_merged_followup_is_resident_scoped(admin_headers, resident_device):
+    resident_id, token = resident_device
+    other_id, other_token = create_resident_device(admin_headers)
+    for rid, title, start in [(resident_id, 'First', '09:00'), (resident_id, 'Second', '10:00'), (other_id, 'Private', '09:30')]:
+        r = client.post('/v1/admin/activities', headers=admin_headers, json={'resident_id':rid,'title':title,'date':date.today().isoformat(),'start_time':start})
+        assert r.status_code == 200
+        assert client.post('/v1/admin/publish', headers=admin_headers, json={'kind':'activity','id':r.json()['id']}).status_code == 200
+    def ask(t, text):
+        return client.post('/v1/dialogue/turn', headers={'X-MIA-Device-Token':t}, json={'text':text,'session_id':'merge-test'}).json()
+    assert 'Private' not in ask(token, 'Was gibt es heute?')['response_text']
+    # Shared starter activities are now visible; advance through the combined schedule.
+    assert 'First' in ask(token, 'Und danach?')['response_text']
+    assert 'Musikstunde' in ask(token, 'Und danach?')['response_text']
+    assert 'Second' in ask(token, 'Und danach?')['response_text']
+    assert ask(other_token, 'Und danach?')['status'] == 'clarification'
+
+
+def test_admin_schedule_and_shared_visibility(admin_headers, resident_device):
+    rid, token = resident_device
+    other, _ = create_resident_device(admin_headers)
+    day = '2030-01-07'
+    with db_module.db() as conn:
+        for owner, title, status in [(None,'Shared','published'),(rid,'Own','published'),(other,'Other','published'),(None,'Draft','draft')]:
+            conn.execute("INSERT INTO activities (resident_id,title,date,status,updated_time) VALUES (?,?,?,?,datetime('now'))", (owner,title,day,status))
+        conn.execute("INSERT INTO meals (date,meal_type,option_description,status,updated_time) VALUES (?, 'Mittagessen','Suppe','published',datetime('now'))", (day,))
+    url = f'/v1/admin/schedule?start_date={day}&end_date=2030-01-13'
+    assert client.get(url).status_code == 401
+    response = client.get(url, headers=admin_headers)
+    assert response.status_code == 200
+    assert {a['title'] for a in response.json()['activities']} == {'Shared','Own','Other','Draft'}
+    assert response.json()['meals'][0]['option_description'] == 'Suppe'
+    visible = client.get(f'/v1/activities?date={day}', headers={'X-MIA-Device-Token':token})
+    assert {a['title'] for a in visible.json()['activities']} == {'Shared','Own'}
+    assert client.get('/v1/admin/schedule?start_date=2030-01-07&end_date=2030-01-14',headers=admin_headers).status_code == 422
+
+
+def test_schedule_requires_configured_key(monkeypatch):
+    monkeypatch.delenv('MIA_ADMIN_API_KEY', raising=False)
+    assert client.get('/v1/admin/schedule?start_date=2030-01-07&end_date=2030-01-07').status_code == 503
+
+
+def test_local_synthesis_mocked(resident_device, monkeypatch):
+    import io
+    import wave
+    from backend.app import tts
+
+    class FakeVoice:
+        def synthesize_wav(self, text, wav):
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(16000)
+            wav.writeframes(b'\x00\x00' * 160)
+
+    monkeypatch.setattr(tts, 'get_voice', lambda: FakeVoice())
+    url = '/v1/speech/synthesize'
+    assert client.post(url, json={'text':'Hallo'}).status_code == 401
+    response = client.post(url, json={'text':'Hallo'}, headers={'X-MIA-Device-Token':resident_device[1]})
+    assert response.status_code == 200
+    assert response.headers['content-type'] == 'audio/wav'
+    with wave.open(io.BytesIO(response.content)) as wav:
+        assert wav.getnframes() == 160
