@@ -547,7 +547,7 @@ def process_turn(turn, state, x_mia_device_token):
         return {"intent": intent, "response_text": response, "status": status}
 
     if intent == "help":
-        return result("Bitte nutzen Sie die Rufklingel oder wenden Sie sich an das Pflegepersonal. MIA kann keine medizinische Hilfe geben.")
+        return result("Bitte nutzen Sie die Rufklingel oder wenden Sie sich an das Pflegepersonal. Ich kann keine Pflegekraft rufen und keine medizinische Hilfe leisten.")
     if intent == "stop":
         return result("Die Wiedergabe wird gestoppt.", "stop", False)
     if intent == "repeat":

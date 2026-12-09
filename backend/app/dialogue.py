@@ -45,8 +45,15 @@ def resolve_date(text: str, today: date | None = None) -> date:
 
 def recognize_intent(text: str) -> Intent:
     text = normalize(text)
-    if re.search(r'\b(?:hilfe|helfen|gesundheit|arzt|ärztin|sturz|gestürzt|gefallen|schmerzen|notfall|medikament\w*)\b', text):
-        return 'help'
+    if re.search(
+    r'\b(?:hilfe|helfen|gesundheit|arzt|ärztin|aerztin|'
+    r'sturz|gestürzt|gesturzt|gestuerzt|gefallen|hingefallen|'
+    r'schmerzen|notfall|medikament\w*|tablette\w*|'
+    r'pflegekraft|pflegekräfte|pflegekraefte|pflegepersonal|'
+    r'rufklingel|verletzt|verletzung\w*)\b',
+    text
+):
+     return 'help'
     if re.search(r'\b(?:wiederholen|noch einmal|noch mal|nochmal|repeat)\b', text):
         return 'repeat'
     if re.search(r'\b(?:stopp|stop|aufhören|halt)\b', text):
@@ -61,6 +68,6 @@ def recognize_intent(text: str) -> Intent:
         return 'activities'
     if re.search(r'\b(?:danach|nächste\w*|weiter)\b', text):
         return 'follow_up'
-    if re.search(r'\b(?:aktivität\w*|programm|passiert|gibt es|veranstaltung\w*|tagesplan|angebote)\b', text):
-        return 'activities'
+    if re.search(r'\b(?:aktivität\w*|programm|passiert|gibt es|veranstaltung\w*|tagesplan|angebote|geplant|findet statt)\b', text):
+        return 'activities' 
     return 'unknown'
