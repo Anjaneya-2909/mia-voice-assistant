@@ -25,3 +25,40 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   .resident-list li { grid-template-columns: 1fr; }
 }
 
+
+* { box-sizing: border-box; }
+main { width: min(1000px, calc(100% - 32px)); }
+[hidden] { display: none !important; }
+nav { margin: 0 0 20px; line-height: 2; }
+nav a { color: #155ca3; }
+.hint { color: #4a5a70; line-height: 1.5; }
+input, select, textarea { width: 100%; min-width: 0; }
+button:disabled { opacity: .65; cursor: wait; }
+button:hover:not(:disabled) { background: #12569b; }
+dialog { width: min(520px, calc(100% - 32px)); max-height: 85vh; overflow: auto; border: 1px solid #ccd6e2; border-radius: 16px; padding: 24px; color: #17233c; }
+dialog::backdrop { background: rgba(15,30,50,.55); }
+dialog h2 { margin-top: 0; }
+dialog p { line-height: 1.5; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.secondary { background: #fff; color: #17233c; }
+.secondary:hover:not(:disabled) { background: #e8eef5; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.filters label { display: grid; gap: 6px; flex: 1 1 180px; }
+.content-list { display: grid; gap: 10px; }
+.content-list article { border: 1px solid #d6e0ea; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.content-list p { margin: 8px 0; }
+.status-tag { display: inline-block; padding: 6px 10px; border-radius: 6px; margin-right: 12px; }
+.status-tag.published { background: #e0f2e7; color: #145c37; }
+.status-tag.draft { background: #fff0c8; color: #715400; }
+
+.schedule-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+.schedule-controls label { display:grid; gap:4px; }
+.schedule-day { border-top:1px solid #ccd6e2; padding:12px 0; }
+.schedule-day h4 { margin:12px 0 6px; }
+.schedule-entry { padding:8px 12px; margin:6px 0; background:#f2f5f8; border-radius:7px; overflow-wrap:anywhere; }
+.schedule-entry p { margin:4px 0; }
+.schedule-entry small { color:#4a5a70; }
+
+.content-list .resident-actions { margin-top: 10px; }
+.danger-action { background: #a52626; }
+.danger-action:hover:not(:disabled) { background: #841e1e; }

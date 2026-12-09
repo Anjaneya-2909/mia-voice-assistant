@@ -6,3 +6,21 @@ __pycache__/
 mia.db
 *.log
 
+# Local demonstration database
+mia_demo.db
+mia_demo.db-journal
+mia_demo.db-wal
+mia_demo.db-shm
+# Local speech models
+backend/models/
+
+# Temporary audio files
+test_voice.wav
+
+# SQLite database sidecar files
+mia.db-journal
+mia.db-wal
+mia.db-shm
+
+# Private research documentation
+data/research_mapping.json

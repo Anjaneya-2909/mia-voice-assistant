@@ -1,7 +1,8 @@
+import re
 import hashlib
 import os
 import secrets
-from datetime import date
+from datetime import date, time, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -12,8 +13,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .db import db, init_db
-from .dialogue import recognize_intent, resolve_date
-from .session import session_manager
+from .dialogue import recognize_intent, resolve_date, extract_meal_type, extract_period
+from .sessions import sessions
+from .speech import router as speech_router
+from .tts import router as tts_router
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +24,8 @@ STATIC_DIR = ROOT / "frontend" / "resident"
 STAFF_DIR = ROOT / "frontend" / "staff"
 
 app = FastAPI(title="MIA Voice Assistant", version="0.1.0")
+app.include_router(speech_router)
+app.include_router(tts_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -29,6 +34,25 @@ app.add_middleware(
 )
 
 app.mount("/static", StaticFiles(directory=ROOT / "frontend"), name="static")
+
+
+def validate_date(value: str) -> str:
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Date must use YYYY-MM-DD")
+    date.fromisoformat(value)
+    return value
+
+
+def validate_query_date(value: str) -> str:
+    try:
+        return validate_date(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid date; use YYYY-MM-DD") from exc
+
+
+MEAL_ORDER = """CASE lower(meal_type)
+    WHEN 'frühstück' THEN 1 WHEN 'mittagessen' THEN 2
+    WHEN 'abendessen' THEN 3 ELSE 4 END, meal_type, id"""
 
 
 class DialogueTurn(BaseModel):
@@ -88,7 +112,7 @@ class DeviceInput(BaseModel):
 
 
 class ActivityInput(BaseModel):
-    resident_id: int = Field(gt=0)
+    resident_id: int | None = Field(gt=0)
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=1000)
     date: str
@@ -102,10 +126,38 @@ class ActivityInput(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+    @field_validator("date")
+    @classmethod
+    def check_date(cls, value):
+        return validate_date(value)
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def check_time(cls, value):
+        if value is None or value == "":
+            return None
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+            raise ValueError("Time must use HH:MM")
+        time.fromisoformat(value)
+        return value
+
+    @model_validator(mode="after")
+    def check_time_order(self):
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            raise ValueError("End time must be after start time")
+        return self
+
+
 class MealInput(BaseModel):
     date: str
     meal_type: str = Field(min_length=1, max_length=100)
     option_description: str = Field(min_length=1, max_length=1000)
+
+
+    @field_validator("date")
+    @classmethod
+    def check_date(cls, value):
+        return validate_date(value)
 
 
 class PublishInput(BaseModel):
@@ -443,12 +495,13 @@ def activities(
     x_mia_device_token: str | None = Header(default=None, alias="X-MIA-Device-Token"),
 ):
     device = require_resident_device(x_mia_device_token)
+    date = validate_query_date(date)
     with db() as connection:
         rows = connection.execute(
             """
             SELECT id, title, description, date, start_time, end_time, location
             FROM activities
-            WHERE date = ? AND status = 'published' AND resident_id = ?
+            WHERE date = ? AND status = 'published' AND (resident_id IS NULL OR resident_id = ?)
             ORDER BY start_time, id
             """,
             (date, device["resident_id"]),
@@ -459,133 +512,148 @@ def activities(
 @app.get("/v1/menus")
 def menus(
     date: str,
+    meal_type: str | None = None,
     x_mia_device_token: str | None = Header(default=None, alias="X-MIA-Device-Token"),
 ):
     require_resident_device(x_mia_device_token)
+    date = validate_query_date(date)
     with db() as connection:
         rows = connection.execute(
-            """
+            f"""
             SELECT id, date, meal_type, option_description
             FROM meals
             WHERE date = ? AND status = 'published'
-            ORDER BY meal_type, id
+              AND (? IS NULL OR lower(meal_type) = lower(?))
+            ORDER BY {MEAL_ORDER}
             """,
-            (date,),
+            (date, meal_type, meal_type),
         ).fetchall()
     return {"date": date, "meals": [dict(row) for row in rows]}
 
 
 @app.post("/v1/dialogue/turn")
-def dialogue_turn(
-    turn: DialogueTurn,
-    x_mia_device_token: str | None = Header(default=None, alias="X-MIA-Device-Token"),
-):
+def dialogue_turn(turn: DialogueTurn, x_mia_device_token: str | None = Header(default=None, alias="X-MIA-Device-Token")):
     device = require_resident_device(x_mia_device_token)
-    session_id = f"{device['device_id']}:{turn.session_id or 'default'}"
+    with sessions.lock:
+        state = sessions.get(f"{device['device_id']}:{turn.session_id or 'default'}")
+        return process_turn(turn, state, x_mia_device_token)
+
+
+def process_turn(turn, state, x_mia_device_token):
     intent = recognize_intent(turn.text)
-    selected_date = resolve_date(turn.text)
-    date_text = selected_date.isoformat()
-    status = "ok"
+    def result(response, status="ok", remember=True):
+        if remember:
+            state.response = response
+        return {"intent": intent, "response_text": response, "status": status}
 
-    
     if intent == "help":
-        response = "Bitte nutzen Sie die Rufklingel oder wenden Sie sich an das Pflegepersonal. MIA kann keine medizinische Hilfe geben."
+        return result("Bitte nutzen Sie die Rufklingel oder wenden Sie sich an das Pflegepersonal. Ich kann keine Pflegekraft rufen und keine medizinische Hilfe leisten.")
+    if intent == "stop":
+        return result("Die Wiedergabe wird gestoppt.", "stop", False)
+    if intent == "repeat":
+        if state.response:
+            return result(state.response, "repeat", False)
+        return result("Es gibt noch keine vorherige Antwort zum Wiederholen.", "repeat", False)
 
-    elif intent == "repeat":
-        response = session_manager.get_last_response(session_id)
-
-        if response is None:
-            response = "Es gibt noch keine vorherige Antwort zum Wiederholen."
-
-        return {
-            "intent": intent,
-            "response_text": response,
-            "status": "repeat"
-        }
-
-    elif intent == "stop":
-        response = "Die Wiedergabe wird gestoppt."
-        return {
-            "intent": intent,
-            "response_text": response,
-            "status": "stop"
-        }
-
-    elif intent == "date":
-        response = f"Heute ist {weekday_name(selected_date)}, der {selected_date.strftime('%d.%m.%Y')}."
-
-    elif intent == "activities":
-        with db() as connection:
-            rows = connection.execute(
-                """
-                SELECT title, start_time, location
-                FROM activities
-                WHERE date = ? AND status = 'published' AND resident_id = ?
-                ORDER BY start_time, id
-                """,
-                (date_text, device["resident_id"]),
-            ).fetchall()
-
+    explicit = bool(re.search(r"\b(?:heute|morgen|übermorgen|uebermorgen|gestern|vorgestern)\b|\d{1,2}\.\d{1,2}|\d{4}-\d{2}-\d{2}", turn.text.casefold()))
+    continuation = bool(re.match(r"^\s*und\b", turn.text.casefold()))
+    next_activity = intent == "follow_up" and not explicit
+    if (intent in ("unknown", "follow_up") or (continuation and intent == "activities")) and (explicit or next_activity) and state.intent in ("activities", "meals", "date"):
+        intent = state.intent
+    try:
+        selected_date = resolve_date(turn.text) if explicit or not (continuation or next_activity) else (state.selected_date or date.today())
+    except ValueError:
+        return result("Bitte nennen Sie ein gültiges Datum.", "clarification", False)
+    date_text = selected_date.isoformat()
+    if next_activity and (intent != "activities" or state.activity_id is None):
+        return result("Bitte fragen Sie zuerst nach einer Aktivität.", "clarification", False)
+    meal_type = extract_meal_type(turn.text)
+    if intent == "meals" and not meal_type and (continuation or explicit and recognize_intent(turn.text) == "unknown") and state.intent == "meals":
+        meal_type = state.meal_type
+    status = "ok"
+    activity_id = None
+    if intent == "date":
+        response = f"{weekday_name(selected_date)}, der {selected_date.strftime('%d.%m.%Y')}."
+    elif intent in ("activities", "next_activity"):
+        rows = activities(date_text, x_mia_device_token)["activities"]
+        upcoming = intent == "next_activity"
+        period = extract_period(turn.text)
+        if period:
+            rows = [r for r in rows if r["start_time"] and period[0] <= r["start_time"] < period[1]]
+        if upcoming:
+            now = datetime.now()
+            rows = [r for r in rows if r["start_time"] and
+                    (selected_date > now.date() or
+                     (selected_date == now.date() and time.fromisoformat(r["start_time"]) > now.time()))]
+            rows = rows[:1]
+        if next_activity:
+            ids = [row["id"] for row in rows]
+            rows = rows[ids.index(state.activity_id)+1:] if state.activity_id in ids else []
+            rows = rows[:1]
         if not rows:
-            response = f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Aktivitätsplan verfügbar. Bitte fragen Sie das Pflegepersonal."
+            response = "Es gibt keine weitere veröffentlichte Aktivität." if next_activity else f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Aktivitätsplan verfügbar. Bitte fragen Sie das Pflegepersonal."
+            if upcoming or period:
+                response = "Für diesen Zeitraum ist keine passende kommende Aktivität eingetragen." if upcoming else "Für diesen Zeitraum ist keine Aktivität eingetragen."
             status = "no_data"
         else:
-            response = format_activities(rows)
-
-            if selected_date != date.today():
-                response = f"Am {weekday_name(selected_date)}: " + response
-
-            status = "ok"
-
+            activity_id = rows[0]["id"]
+            parts = [f"{r['title']}" + (f" um {r['start_time']} Uhr" if r['start_time'] else "") + (f" – {r['location']}" if r['location'] else "") for r in rows]
+            response = f"Am {selected_date.strftime('%d.%m.%Y')}: " + "; ".join(parts) + "."
     elif intent == "meals":
-        with db() as connection:
-            rows = connection.execute(
-                """
-                SELECT meal_type, option_description
-                FROM meals
-                WHERE date = ? AND status = 'published'
-                ORDER BY meal_type, id
-                """,
-                (date_text,),
-            ).fetchall()
-
+        rows = menus(date_text, None, x_mia_device_token)["meals"]
+        if meal_type:
+            rows = [r for r in rows if r["meal_type"].casefold() == meal_type.casefold()]
         if not rows:
-            response = f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Speiseplan verfügbar. Bitte fragen Sie das Pflegepersonal."
+            response = f"Für {selected_date.strftime('%d.%m.%Y')} ist kein passender veröffentlichter Speiseplan verfügbar. Bitte fragen Sie das Pflegepersonal."
             status = "no_data"
         else:
-            meals = "; ".join(
-                f"{row['meal_type']}: {row['option_description']}"
-                for row in rows
-            )
-            response = f"Für {weekday_name(selected_date)} stehen auf dem Speiseplan: {meals}."
-            status = "ok"
-
-    elif intent == "follow_up":
-        response = "Meinen Sie die nächste Aktivität? Bitte fragen Sie erneut nach dem Programm für heute."
-        status = "clarification"
-
+            response = f"Für {weekday_name(selected_date)} stehen auf dem Speiseplan: " + "; ".join(f"{r['meal_type']}: {r['option_description']}" for r in rows) + "."
     else:
-        response = "Das habe ich nicht verstanden. Bitte fragen Sie nach Aktivitäten, Mahlzeiten oder dem Datum."
-        status = "clarification"
+        return result("Das habe ich nicht verstanden. Bitte fragen Sie nach Aktivitäten, Mahlzeiten oder dem Datum.", "clarification", False)
+    state.intent = "activities" if intent == "next_activity" else intent
+    state.selected_date = selected_date
+    state.meal_type = meal_type
+    state.activity_id = activity_id if activity_id is not None else (state.activity_id if next_activity else None)
+    return result(response, status)
 
-    session_manager.save_response(session_id, response)
 
-    return {
-        "intent": intent,
-        "response_text": response,
-        "status": status
-    }
+@app.get("/v1/admin/schedule")
+def admin_schedule(start_date: str, end_date: str,
+                   x_admin_key: str | None = Header(default=None)):
+    # Unlike the legacy admin routes, this read endpoint fails closed.
+    if not os.getenv("MIA_ADMIN_API_KEY", "").strip():
+        raise HTTPException(503, "Administrator-Schlüssel nicht konfiguriert")
+    require_admin_key(x_admin_key)
+    start = validate_query_date(start_date)
+    end = validate_query_date(end_date)
+    if not 0 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 6:
+        raise HTTPException(422, "Zeitraum muss 1 bis 7 Tage umfassen")
+    with db() as connection:
+        activities = connection.execute("""
+            SELECT a.id, a.title, a.description, a.date, a.start_time,
+                   a.end_time, a.location, a.status, a.resident_id,
+                   r.full_name AS resident_name
+            FROM activities a LEFT JOIN residents r ON r.id = a.resident_id
+            WHERE a.date BETWEEN ? AND ?
+            ORDER BY a.date, a.start_time, a.id
+        """, (start, end)).fetchall()
+        meals = connection.execute(f"""
+            SELECT id, date, meal_type, option_description, status FROM meals
+            WHERE date BETWEEN ? AND ? ORDER BY date, {MEAL_ORDER}
+        """, (start, end)).fetchall()
+    return {"activities": [dict(row) for row in activities],
+            "meals": [dict(row) for row in meals]}
 
 
 @app.post("/v1/admin/activities")
 def create_activity(item: ActivityInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     with db() as connection:
         resident = connection.execute(
             "SELECT id FROM residents WHERE id = ? AND is_active = 1",
             (item.resident_id,),
         ).fetchone()
-        if resident is None:
+        if item.resident_id is not None and resident is None:
             raise HTTPException(status_code=404, detail="Aktiver Bewohner nicht gefunden")
         cursor = connection.execute(
             """
@@ -612,7 +680,7 @@ def create_activity(item: ActivityInput, x_admin_key: str | None = Header(defaul
 
 @app.post("/v1/admin/menus")
 def create_meal(item: MealInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     with db() as connection:
         cursor = connection.execute(
             """
@@ -631,7 +699,7 @@ def create_meal(item: MealInput, x_admin_key: str | None = Header(default=None))
 
 @app.post("/v1/admin/publish")
 def publish(item: PublishInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     table = "activities" if item.kind == "activity" else "meals"
     with db() as connection:
         cursor = connection.execute(
@@ -645,3 +713,45 @@ def publish(item: PublishInput, x_admin_key: str | None = Header(default=None)):
             (f"{item.kind}:{item.id}",),
         )
     return {"id": item.id, "status": "published"}
+
+
+def require_schedule_admin(key):
+    if not os.getenv("MIA_ADMIN_API_KEY", "").strip():
+        raise HTTPException(503, "Administrator-Schlüssel nicht konfiguriert")
+    require_admin_key(key)
+
+
+def change_schedule(kind, entry_id, key, item=None):
+    require_schedule_admin(key)
+    table = "activities" if kind == "activity" else "meals"
+    with db() as connection:
+        if item is None:
+            cursor = connection.execute(f"DELETE FROM {table} WHERE id = ?", (entry_id,))
+        elif kind == "activity":
+            if item.resident_id is not None and not connection.execute(
+                "SELECT id FROM residents WHERE id = ? AND is_active = 1", (item.resident_id,)
+            ).fetchone():
+                raise HTTPException(404, "Aktiver Bewohner nicht gefunden")
+            cursor = connection.execute("""UPDATE activities SET resident_id=?, title=?, description=?, date=?, start_time=?, end_time=?, location=?, status='draft', version=version+1, updated_time=datetime('now') WHERE id=?""", (item.resident_id,item.title,item.description,item.date,item.start_time,item.end_time,item.location,entry_id))
+        else:
+            cursor = connection.execute("""UPDATE meals SET date=?, meal_type=?, option_description=?, status='draft', version=version+1, updated_time=datetime('now') WHERE id=?""", (item.date,item.meal_type,item.option_description,entry_id))
+        if not cursor.rowcount:
+            raise HTTPException(404, "Eintrag nicht gefunden")
+        connection.execute("INSERT INTO audit_records (staff_id, action, record_changed, timestamp) VALUES ('staff', ?, ?, datetime('now'))", ('delete' if item is None else 'update_draft', f'{kind}:{entry_id}'))
+    return {"id": entry_id, "status": "deleted" if item is None else "draft"}
+
+@app.put("/v1/admin/activities/{entry_id}")
+def update_activity(entry_id: int, item: ActivityInput, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("activity", entry_id, x_admin_key, item)
+
+@app.put("/v1/admin/menus/{entry_id}")
+def update_meal(entry_id: int, item: MealInput, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("meal", entry_id, x_admin_key, item)
+
+@app.delete("/v1/admin/activities/{entry_id}")
+def delete_activity(entry_id: int, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("activity", entry_id, x_admin_key)
+
+@app.delete("/v1/admin/menus/{entry_id}")
+def delete_meal(entry_id: int, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("meal", entry_id, x_admin_key)

@@ -8,10 +8,10 @@
 </head>
 <body>
   <main>
-    <h1>MIA - Inhalt verwalten</h1>
+    <h1>MIA – Pflegepersonal</h1><p class="hint">Bewohner verwalten, Inhalte als Entwurf speichern und anschließend veröffentlichen.</p><nav><a href="#residentsHeading">Bewohner</a> · <a href="#activityForm">Aktivitäten</a> · <a href="#mealForm">Mahlzeiten</a> · <a href="#scheduleHeading">Wochenplan</a> · <a href="#management">Übersicht</a></nav>
     <label>Administrator-Schlüssel
       <input id="adminKey" type="password" autocomplete="off">
-    </label>
+    </label><p class="hint">Geben Sie den Administrator-Schlüssel ein.</p>
 
     <section aria-labelledby="residentsHeading">
       <h2 id="residentsHeading">Bewohner verwalten</h2>
@@ -22,7 +22,7 @@
       </div>
       <ul id="residentList" class="resident-list" aria-live="polite"></ul>
 
-      <h3 id="residentFormHeading">Bewohner hinzufügen</h3>
+      <p class="hint">Name und Alter oder Geburtsdatum sind erforderlich.</p><h3 id="residentFormHeading">Bewohner hinzufügen</h3>
       <form id="residentForm">
         <input id="residentId" name="id" type="hidden">
         <label>Vollständiger Name
@@ -79,43 +79,58 @@
             <option value="">Bewohner auswählen</option>
           </select>
         </label>
-        <input name="title" placeholder="Titel" required>
-        <input name="date" type="date" required>
-        <input name="start_time" type="time">
-        <input name="location" placeholder="Ort">
-        <input name="description" placeholder="Beschreibung">
+        <label>Titel *<input name="title" placeholder="Titel" required></label>
+        <label>Datum *<input name="date" type="date" required></label>
+        <label>Uhrzeit<input name="start_time" type="time"></label>
+        <label>Endzeit<input name="end_time" type="time"></label>
+        <label>Ort<input name="location" placeholder="Ort"></label>
+        <label>Beschreibung<input name="description" placeholder="Beschreibung"></label>
         <button type="submit">Als Entwurf speichern</button>
+        <button type="button" class="secondary cancel-schedule-edit" hidden>Bearbeitung abbrechen</button>
       </form>
     </section>
 
     <section>
       <h2>Mahlzeit erstellen</h2>
       <form id="mealForm">
-        <input name="date" type="date" required>
-        <select name="meal_type">
+        <label>Datum *<input name="date" type="date" required></label>
+        <label>Mahlzeit<select name="meal_type">
           <option>Mittagessen</option>
           <option>Abendessen</option>
           <option>Frühstück</option>
-        </select>
-        <input name="option_description" placeholder="Speise" required>
+        </select></label>
+        <label>Speise *<input name="option_description" placeholder="Speise" required></label>
         <button type="submit">Als Entwurf speichern</button>
+        <button type="button" class="secondary cancel-schedule-edit" hidden>Bearbeitung abbrechen</button>
       </form>
     </section>
 
     <section>
-      <h2>Entwurf veröffentlichen</h2>
+      <h2>Entwurf manuell veröffentlichen</h2><p class="hint">Alternativ können Sie direkt nach dem Speichern oder in der Übersicht veröffentlichen.</p>
       <form id="publishForm">
-        <select name="kind">
+        <label>Eintragstyp<select name="kind">
           <option value="activity">Aktivität</option>
           <option value="meal">Mahlzeit</option>
-        </select>
-        <input name="id" type="number" min="1" placeholder="Eintrags-ID" required>
+        </select></label>
+        <label>Eintrags-ID *<input name="id" type="number" min="1" placeholder="Eintrags-ID" required></label>
         <button type="submit">Veröffentlichen</button>
       </form>
     </section>
 
+    <section aria-labelledby="scheduleHeading">
+      <h2 id="scheduleHeading">Wochenplan &amp; Speiseplan</h2>
+      <div class="schedule-controls">
+        <button id="previousWeek" type="button">Vorherige Woche</button>
+        <label>Woche auswählen <input id="scheduleDate" type="date"></label>
+        <button id="nextWeek" type="button">Nächste Woche</button>
+        <button id="refreshSchedule" type="button">Aktualisieren</button>
+      </div>
+      <p id="scheduleMessage" role="status"></p>
+      <div id="scheduleList"></div>
+    </section>
+    <section id="management"><h2>Aktivitäten und Mahlzeiten verwalten</h2><div class="filters"><label>Status<select id="statusFilter"><option value="">Alle</option><option value="draft">Entwürfe</option><option value="published">Veröffentlicht</option></select></label><label>Suche<input id="contentSearch" type="search" placeholder="Titel, Bewohner oder ID"></label><button id="refreshContent" type="button">Aktualisieren</button></div><p id="contentStatus" role="status"></p><h3>Aktivitäten</h3><div id="activityList" class="content-list"></div><h3>Mahlzeiten</h3><div id="mealList" class="content-list"></div></section>
     <p id="message" role="status"></p>
-  </main>
+  </main><dialog id="feedbackDialog" aria-labelledby="feedbackTitle"><h2 id="feedbackTitle"></h2><p id="feedbackText" role="status"></p><div id="feedbackExtra"></div><div id="feedbackActions" class="dialog-actions"></div><button id="closeFeedback" type="button" class="secondary">Schließen</button></dialog>
   <script src="/static/staff/app.js"></script>
 </body>
 </html>
