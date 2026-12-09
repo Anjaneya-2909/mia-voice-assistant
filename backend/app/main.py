@@ -2,7 +2,7 @@ import re
 import hashlib
 import os
 import secrets
-from datetime import date, time
+from datetime import date, time, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .db import db, init_db
-from .dialogue import recognize_intent, resolve_date, extract_meal_type
+from .dialogue import recognize_intent, resolve_date, extract_meal_type, extract_period
 from .sessions import sessions
 from .speech import router as speech_router
 from .tts import router as tts_router
@@ -574,14 +574,26 @@ def process_turn(turn, state, x_mia_device_token):
     activity_id = None
     if intent == "date":
         response = f"{weekday_name(selected_date)}, der {selected_date.strftime('%d.%m.%Y')}."
-    elif intent == "activities":
+    elif intent in ("activities", "next_activity"):
         rows = activities(date_text, x_mia_device_token)["activities"]
+        upcoming = intent == "next_activity"
+        period = extract_period(turn.text)
+        if period:
+            rows = [r for r in rows if r["start_time"] and period[0] <= r["start_time"] < period[1]]
+        if upcoming:
+            now = datetime.now()
+            rows = [r for r in rows if r["start_time"] and
+                    (selected_date > now.date() or
+                     (selected_date == now.date() and time.fromisoformat(r["start_time"]) > now.time()))]
+            rows = rows[:1]
         if next_activity:
             ids = [row["id"] for row in rows]
             rows = rows[ids.index(state.activity_id)+1:] if state.activity_id in ids else []
             rows = rows[:1]
         if not rows:
             response = "Es gibt keine weitere veröffentlichte Aktivität." if next_activity else f"Für {selected_date.strftime('%d.%m.%Y')} ist kein veröffentlichter Aktivitätsplan verfügbar. Bitte fragen Sie das Pflegepersonal."
+            if upcoming or period:
+                response = "Für diesen Zeitraum ist keine passende kommende Aktivität eingetragen." if upcoming else "Für diesen Zeitraum ist keine Aktivität eingetragen."
             status = "no_data"
         else:
             activity_id = rows[0]["id"]
@@ -598,7 +610,7 @@ def process_turn(turn, state, x_mia_device_token):
             response = f"Für {weekday_name(selected_date)} stehen auf dem Speiseplan: " + "; ".join(f"{r['meal_type']}: {r['option_description']}" for r in rows) + "."
     else:
         return result("Das habe ich nicht verstanden. Bitte fragen Sie nach Aktivitäten, Mahlzeiten oder dem Datum.", "clarification", False)
-    state.intent = intent
+    state.intent = "activities" if intent == "next_activity" else intent
     state.selected_date = selected_date
     state.meal_type = meal_type
     state.activity_id = activity_id if activity_id is not None else (state.activity_id if next_activity else None)

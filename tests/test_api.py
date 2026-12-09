@@ -458,3 +458,31 @@ def test_local_synthesis_mocked(resident_device, monkeypatch):
     assert response.headers['content-type'] == 'audio/wav'
     with wave.open(io.BytesIO(response.content)) as wav:
         assert wav.getnframes() == 160
+
+
+def test_time_aware_activities(admin_headers, resident_device, monkeypatch):
+    from datetime import datetime
+    from backend.app import main
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls):
+            return cls.combine(date.today(), datetime.strptime("10:30", "%H:%M").time())
+    monkeypatch.setattr(main, "datetime", FixedClock)
+    rid, token = resident_device
+    other, _ = create_resident_device(admin_headers)
+    with db_module.db() as conn:
+        for owner, title, start, status in [(rid,"Own appointment","11:00","published"), (other,"Hidden appointment","10:45","published"), (rid,"Draft appointment","10:40","draft")]:
+            conn.execute("INSERT INTO activities (resident_id,title,date,start_time,status,updated_time) VALUES (?,?,?,?,?,datetime('now'))", (owner,title,date.today().isoformat(),start,status))
+    def ask(text):
+        return client.post('/v1/dialogue/turn', headers={'X-MIA-Device-Token':token}, json={'text':text}).json()
+    answer = ask('Was kommt als Nächstes?')
+    assert answer['intent'] == 'next_activity'
+    assert 'Own appointment' in answer['response_text']
+    assert 'Hidden appointment' not in answer['response_text']
+    assert 'Draft appointment' not in answer['response_text']
+    assert 'Mittagessen' in ask('Und danach?')['response_text']
+    answer = ask('Was steht heute Nachmittag auf dem Programm?')
+    assert 'Sitzgymnastik' in answer['response_text']
+    assert 'Musikstunde' not in answer['response_text']
+    assert ask('Was machen wir heute Abend?')['status'] == 'no_data'
+    assert 'Musikstunde' in ask('Was gibt es heute Morgen?')['response_text']
