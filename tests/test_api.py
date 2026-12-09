@@ -486,3 +486,34 @@ def test_time_aware_activities(admin_headers, resident_device, monkeypatch):
     assert 'Musikstunde' not in answer['response_text']
     assert ask('Was machen wir heute Abend?')['status'] == 'no_data'
     assert 'Musikstunde' in ask('Was gibt es heute Morgen?')['response_text']
+
+
+@pytest.mark.parametrize("kind,endpoint,payload", [
+    ("activity", "activities", {"resident_id": None, "title": "Shared CRUD test", "start_time": "16:00"}),
+    ("meal", "menus", {"meal_type": "Mittagessen", "option_description": "CRUD test meal"}),
+])
+def test_schedule_edit_delete(admin_headers, resident_device, kind, endpoint, payload):
+    payload = {**payload, "date": "2031-01-02"}
+    url = f"/v1/admin/{endpoint}"
+    created = client.post(url, headers=admin_headers, json=payload)
+    assert created.status_code == 200
+    entry_id = created.json()["id"]
+    path = f"{url}/{entry_id}"
+    assert client.put(path, json=payload).status_code == 401
+    assert client.delete(path).status_code == 401
+    assert client.post("/v1/admin/publish", headers=admin_headers, json={"kind":kind,"id":entry_id}).status_code == 200
+    token_headers = {"X-MIA-Device-Token": resident_device[1]}
+    public_url = f"/v1/{endpoint}?date=2031-01-02"
+    key = "activities" if kind == "activity" else "meals"
+    def visible():
+        return entry_id in [r["id"] for r in client.get(public_url, headers=token_headers).json()[key]]
+    assert visible()
+    field = "title" if kind == "activity" else "option_description"
+    payload[field] = "Updated CRUD test"
+    assert client.put(path, headers=admin_headers, json=payload).json()["status"] == "draft"
+    assert not visible()
+    assert client.post("/v1/admin/publish", headers=admin_headers, json={"kind":kind,"id":entry_id}).status_code == 200
+    assert visible()
+    assert client.delete(path, headers=admin_headers).json()["status"] == "deleted"
+    assert not visible()
+    assert client.delete(path, headers=admin_headers).status_code == 404

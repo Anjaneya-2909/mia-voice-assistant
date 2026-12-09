@@ -112,7 +112,7 @@ class DeviceInput(BaseModel):
 
 
 class ActivityInput(BaseModel):
-    resident_id: int = Field(gt=0)
+    resident_id: int | None = Field(gt=0)
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=1000)
     date: str
@@ -647,13 +647,13 @@ def admin_schedule(start_date: str, end_date: str,
 
 @app.post("/v1/admin/activities")
 def create_activity(item: ActivityInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     with db() as connection:
         resident = connection.execute(
             "SELECT id FROM residents WHERE id = ? AND is_active = 1",
             (item.resident_id,),
         ).fetchone()
-        if resident is None:
+        if item.resident_id is not None and resident is None:
             raise HTTPException(status_code=404, detail="Aktiver Bewohner nicht gefunden")
         cursor = connection.execute(
             """
@@ -680,7 +680,7 @@ def create_activity(item: ActivityInput, x_admin_key: str | None = Header(defaul
 
 @app.post("/v1/admin/menus")
 def create_meal(item: MealInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     with db() as connection:
         cursor = connection.execute(
             """
@@ -699,7 +699,7 @@ def create_meal(item: MealInput, x_admin_key: str | None = Header(default=None))
 
 @app.post("/v1/admin/publish")
 def publish(item: PublishInput, x_admin_key: str | None = Header(default=None)):
-    require_admin_key(x_admin_key)
+    require_schedule_admin(x_admin_key)
     table = "activities" if item.kind == "activity" else "meals"
     with db() as connection:
         cursor = connection.execute(
@@ -713,3 +713,45 @@ def publish(item: PublishInput, x_admin_key: str | None = Header(default=None)):
             (f"{item.kind}:{item.id}",),
         )
     return {"id": item.id, "status": "published"}
+
+
+def require_schedule_admin(key):
+    if not os.getenv("MIA_ADMIN_API_KEY", "").strip():
+        raise HTTPException(503, "Administrator-Schlüssel nicht konfiguriert")
+    require_admin_key(key)
+
+
+def change_schedule(kind, entry_id, key, item=None):
+    require_schedule_admin(key)
+    table = "activities" if kind == "activity" else "meals"
+    with db() as connection:
+        if item is None:
+            cursor = connection.execute(f"DELETE FROM {table} WHERE id = ?", (entry_id,))
+        elif kind == "activity":
+            if item.resident_id is not None and not connection.execute(
+                "SELECT id FROM residents WHERE id = ? AND is_active = 1", (item.resident_id,)
+            ).fetchone():
+                raise HTTPException(404, "Aktiver Bewohner nicht gefunden")
+            cursor = connection.execute("""UPDATE activities SET resident_id=?, title=?, description=?, date=?, start_time=?, end_time=?, location=?, status='draft', version=version+1, updated_time=datetime('now') WHERE id=?""", (item.resident_id,item.title,item.description,item.date,item.start_time,item.end_time,item.location,entry_id))
+        else:
+            cursor = connection.execute("""UPDATE meals SET date=?, meal_type=?, option_description=?, status='draft', version=version+1, updated_time=datetime('now') WHERE id=?""", (item.date,item.meal_type,item.option_description,entry_id))
+        if not cursor.rowcount:
+            raise HTTPException(404, "Eintrag nicht gefunden")
+        connection.execute("INSERT INTO audit_records (staff_id, action, record_changed, timestamp) VALUES ('staff', ?, ?, datetime('now'))", ('delete' if item is None else 'update_draft', f'{kind}:{entry_id}'))
+    return {"id": entry_id, "status": "deleted" if item is None else "draft"}
+
+@app.put("/v1/admin/activities/{entry_id}")
+def update_activity(entry_id: int, item: ActivityInput, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("activity", entry_id, x_admin_key, item)
+
+@app.put("/v1/admin/menus/{entry_id}")
+def update_meal(entry_id: int, item: MealInput, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("meal", entry_id, x_admin_key, item)
+
+@app.delete("/v1/admin/activities/{entry_id}")
+def delete_activity(entry_id: int, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("activity", entry_id, x_admin_key)
+
+@app.delete("/v1/admin/menus/{entry_id}")
+def delete_meal(entry_id: int, x_admin_key: str | None = Header(default=None)):
+    return change_schedule("meal", entry_id, x_admin_key)
