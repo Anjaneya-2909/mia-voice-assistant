@@ -18,6 +18,10 @@ Intent = Literal[
 def resolve_date(text: str, today: date | None = None) -> date:
     today = today or date.today()
     normalized = text.lower()
+    # "Guten Morgen" is a greeting not a question about tommorow
+    normalized = normalized.replace("guten morgen", "")
+    # "heute Morgen"  means "today morning" so treat it as today
+    normalized = normalized.replace("heute morgen", "heute")
     if "übermorgen" in normalized:
         return today + timedelta(days=2)
     if "morgen" in normalized:
