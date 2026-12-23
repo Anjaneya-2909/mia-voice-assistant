@@ -272,3 +272,49 @@ header { text-align: center; }
   .state-listening > span:first-child,
   .state-processing > span:first-child { animation: none; }
 }
+
+/* Accessible, calm companion view: retain large controls and readable answers. */
+:root{--blue:#126b62;--blue-dark:#174b43;--gray:#52666b;background:#f1f7f4;color:#18342f}
+body{background:#f1f7f4}
+.resident-app{width:min(850px,100%);padding:24px;gap:18px}
+header .brand{font-size:clamp(2.4rem,7vw,3rem)}
+.today-text{font-size:1.15rem;font-weight:650;color:#375a52;margin:10px 0 2px}
+.assistant-display{min-height:180px;border:2px solid #c8ded4;box-shadow:0 6px 24px #204a3b10;border-radius:22px;padding:22px}
+.state-indicator{font-size:1.12rem;min-height:44px;margin:0 auto}
+.answer{font-size:clamp(1.3rem,4vw,1.8rem);min-height:62px;overflow-wrap:anywhere;white-space:pre-line}
+.primary-controls{grid-template-columns:minmax(170px,235px) minmax(100px,160px);gap:30px}
+.push-to-talk-button{max-width:225px;max-height:225px;width:min(225px,58vw);height:min(225px,58vw);border-width:7px;box-shadow:0 8px 26px #174b4330;font-size:1.28rem;padding:10px}
+.volume-rocker{height:225px;border:2px solid #c8ded4;border-radius:25px;box-shadow:none}
+.volume-rocker button{background:#e8f4ed}
+#volumeValue{color:var(--blue-dark)}
+.speech-rate-button{border:2px solid #c8ded4;border-radius:12px;min-height:54px}
+.quick-questions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:620px}
+.quick-questions button{min-height:60px;padding:10px;background:white;border:2px solid #b9d5c7;border-radius:13px;font-size:1.15rem;font-weight:700;color:var(--blue-dark);cursor:pointer}
+.quick-questions button:hover:not(:disabled),.speech-rate-button:hover{background:#e1f0e7}
+.quick-questions button:disabled{opacity:.55;cursor:not-allowed}
+.quick-questions button:focus-visible{outline:4px solid #e4ad43;outline-offset:3px}
+#stopAudio{background:#fff0ee;border-color:#deb2aa;color:#9e3327}
+[hidden]{display:none!important}
+.device-setup{border-top:1px solid #c8ded4;margin-top:8px}
+@media(max-width:620px){.resident-app{padding:16px;gap:14px}.primary-controls{grid-template-columns:minmax(0,1fr) 100px;gap:12px}.volume-rocker{height:min(225px,58vw)}.push-to-talk-button{font-size:1.1rem}.quick-questions button{font-size:1rem}.assistant-display{padding:16px}}
+@media(max-width:370px){.quick-questions{grid-template-columns:1fr}}
+
+.answer.multiline{text-align:left;display:block;line-height:1.55}
+
+.reminder-panel{width:100%;padding:18px 22px;background:#fff9e8;border:2px solid #dcb771;border-radius:20px;box-shadow:0 6px 20px #65511b12}
+.reminder-panel h2{margin:0;color:#74501e;font-size:1.45rem}
+.reminder-status{margin:6px 0;color:#654f29;font-size:1rem}
+.reminder-card{margin-top:12px;border-top:1px solid #e8d7b6;padding:14px 0 4px;overflow-wrap:anywhere}
+.reminder-card p{margin:4px 0 12px;color:#473b27;font-size:clamp(1.15rem,4vw,1.5rem);line-height:1.45}
+.reminder-card.important p{font-weight:700}
+.reminder-actions{display:flex;flex-wrap:wrap;gap:10px}
+.reminder-actions button,.reminder-sound{min-height:48px;padding:10px 15px;border:2px solid #c5a46b;border-radius:12px;background:white;color:#65451d;font-size:1.06rem;font-weight:700;cursor:pointer}
+.reminder-actions .dismiss-reminder{background:#815c28;color:white;border-color:#815c28}
+.reminder-sound{margin-top:14px;width:100%;font-size:1rem}
+.reminder-actions button:focus-visible,.reminder-sound:focus-visible{outline:4px solid #174b43;outline-offset:3px}
+.reminder-actions button:disabled{opacity:.55;cursor:wait}
+@media(max-width:620px){.reminder-panel{padding:16px}.reminder-actions button{flex:1}}
+
+.preference-value{font-size:1.04rem;font-weight:650;color:#375a52;margin:0 0 -9px}
+.language-notice{margin:0;width:100%;padding:12px 16px;border:1px solid #dcb771;border-radius:12px;background:#fff9e8;color:#654f29;font-size:1rem;line-height:1.5;text-align:center}
+.speech-rate-button:disabled{opacity:.65;cursor:default}

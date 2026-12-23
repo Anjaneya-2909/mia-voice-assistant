@@ -2,6 +2,7 @@
 """Import research-informed synthetic data into the MIA demo database."""
 
 import json
+from .clock import local_today
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -233,7 +234,7 @@ def main():
     activities = load_json("activities.json")
     meals = load_json("meals.json")
 
-    reference_date = date.today()
+    reference_date = local_today()
 
     new_database = not Path(DB_PATH).exists()
 

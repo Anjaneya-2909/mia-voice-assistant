@@ -18,7 +18,9 @@ MIA provides deterministic responses based on published schedule records. It sup
 - Next upcoming activity queries.
 - Context-aware follow-up questions.
 - Repeat and stop functionality.
-- Adjustable volume and speech playback speed.
+- Adjustable volume and speech playback speed; device setup loads the assigned resident's approved preferred name, base speech rate and initial volume. German remains the only supported dialogue and speech language.
+- Quick question buttons (today's plan, next activity, meal plan, repeat), retained readable answers, and a visible stop-playback control.
+- Device access codes are verified before the resident interface confirms setup.
 - Safety responses directing residents to care staff or the call bell.
 - Resident-specific information access through assigned device tokens.
 
@@ -26,13 +28,14 @@ MIA provides deterministic responses based on published schedule records. It sup
 
 - Resident profile creation, editing, search and deactivation.
 - Device assignment using randomly generated access tokens.
-- Weekly activity and meal schedule overview.
+- Responsive staff dashboard with one weekly activity and meal calendar, selectable days and week-wide filtering.
+- Explicit administrator-key connection and logout (key kept in memory, not browser storage).
 - Previous and next week navigation.
 - Shared activities for all residents.
 - Individual activities for specific residents.
 - Creation, editing and deletion of activities and meals.
 - Draft and published content management.
-- Search and status filters.
+- Search and status filters within the selected day or week; modal forms, validation and confirmation feedback.
 - Confirmation dialogs for important operations.
 
 Editing published schedule entries returns them to draft status. Staff must publish the updated entries before residents can access them.
@@ -186,7 +189,7 @@ MIA does not invent missing schedule information or claim to contact care staff.
 - Device tokens are stored as hashes in the backend.
 - Dialogue sessions are scoped to individual devices.
 - Draft schedule entries are not available to residents.
-- Schedule management operations require a configured administrator key.
+- All administrator endpoints require a configured administrator key, including resident and device management. Missing configuration returns HTTP 503.
 - Database files, local credentials, recorded audio, speech models and private research records must not be committed.
 - Only fictional demonstration data should be used during prototype development.
 
@@ -200,7 +203,7 @@ Run the automated tests:
 python -m pytest -v
 ```
 
-Development checkpoint: 9 December 2026.
+Development checkpoint (historical manual results): 9 December 2026. A separate 23 December 2026 update adds a responsive interface and Berlin-local date handling; see UPDATE_2026-12-23.md for the new verification.
 
 - Automated tests: 36 passed.
 - Staff interface verification: 10 of 10 scenarios passed.
@@ -227,13 +230,13 @@ These are exploratory prototype tests, not statistically representative accuracy
 - MIA cannot contact care staff or provide emergency assistance.
 - Piper compatibility depends on the operating system and security configuration.
 - Speech recognition latency and resource consumption have not been systematically benchmarked.
-- Resident profile preferences are stored but are not yet automatically applied to dialogue and speech output.
+- Preferred name, base speech rate and initial volume are used in the resident interface. Existing local volume choices are retained until a different device code is saved. Multilingual dialogue, language-specific speech, and broader personalization are not implemented.
 - Interest-based recommendations and motivational interactions require further development.
 - Recurring activities, priorities, reminders, completion tracking and activity history are not yet implemented.
 - Dialogue sessions are stored in memory and are lost when the backend restarts.
 - Previously generated responses may remain in session memory after schedule changes.
 - Staff authentication requires further development, including individual accounts and role-based access control.
-- Some legacy staff endpoints permit local access when the administrator key is unset. Always configure the key.
+- Administrator-key authentication is required on all management routes; individual staff accounts, roles, secure sessions and deployment protection remain pending.
 - SQLite data is not encrypted at rest.
 - Device tokens are stored in browser local storage. HTTPS and additional deployment safeguards are required outside localhost.
 
@@ -242,3 +245,7 @@ These are exploratory prototype tests, not statistically representative accuracy
 MIA is developed as part of the GATE project at Bauhaus-Universität Weimar in collaboration with UX2B Jena.
 
 The current objective is to develop and evaluate an accessible, privacy-conscious voice assistant prototype for everyday support in care homes.
+
+### Date handling
+
+Schedule dates and current time use Europe/Berlin; install tzdata on Windows via requirements.txt. Date-only navigation does not depend on the browser timezone. The dialogue understands relative dates, numeric dates and common day/month expressions (e.g. 24. Dezember and ersten Januar 2027). A general next-activity question checks future published timed activities if none remain today; a specified date or time period remains restricted. The numeric date input follows browser locale.

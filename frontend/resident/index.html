@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eef4fb">
   <title>MIA</title>
-  <link rel="stylesheet" href="/static/resident/styles.css">
+  <link rel="stylesheet" href="/static/resident/styles.css?v=20261223-preferences">
 </head>
 <body>
   <main class="resident-app">
     <header>
       <p class="brand">MIA</p>
-      <p class="subtitle">Mein Informationsassistent</p>
+      <p class="subtitle">Mein interaktiver Alltagsbegleiter</p>
+      <p id="todayText" class="today-text"></p>
     </header>
+    <p id="languageNotice" class="language-notice" role="status" hidden>MIA versteht und spricht derzeit Deutsch. Ihre bevorzugte Sprache wurde gespeichert.</p>
 
     <section class="assistant-display" aria-live="polite" aria-atomic="true">
       <div id="stateIndicator" class="state-indicator state-idle">
@@ -22,27 +24,42 @@
       <p id="answerText" class="answer">Drücken Sie „Sprechen“, um MIA eine Frage zu stellen.</p>
     </section>
 
+    <section id="reminderPanel" class="reminder-panel" aria-labelledby="reminderHeading" hidden>
+      <h2 id="reminderHeading">Erinnerungen</h2>
+      <p id="reminderStatus" class="reminder-status" role="status"></p>
+      <div id="reminderList" aria-live="polite"></div>
+      <button id="reminderSound" class="reminder-sound" type="button" aria-pressed="true">Automatisches Vorlesen: An</button>
+    </section>
+
     <div class="primary-controls" aria-label="Hauptbedienung">
       <button id="pushToTalkButton" class="push-to-talk-button" type="button">
         <span class="mic-icon" aria-hidden="true"></span>
-        <span>Sprechen</span>
+        <span id="talkLabel">Sprechen</span>
       </button>
 
       <div class="volume-rocker" role="group" aria-label="Lautstärke">
         <button id="volumeUpButton" type="button" aria-label="Lautstärke erhöhen">
           <span aria-hidden="true">+</span>
         </button>
-        <output id="volumeValue" aria-live="polite" aria-label="Aktuelle Lautstärke">70</output>
+        <output id="volumeValue" aria-live="polite" aria-label="Aktuelle Lautstärke">70 %</output>
         <button id="volumeDownButton" type="button" aria-label="Lautstärke verringern">
           <span aria-hidden="true">-</span>
         </button>
       </div>
     </div>
+    <div class="quick-questions" aria-label="Fragen ohne Mikrofon">
+      <button type="button" data-question="Was steht heute auf dem Programm?">Heutiger Tagesplan</button>
+      <button type="button" data-question="Was kommt als Nächstes?">Nächste Aktivität</button>
+      <button type="button" data-question="Was gibt es heute zu essen?">Speiseplan</button>
+      <button id="repeatAnswer" type="button" disabled>Antwort wiederholen</button>
+    </div>
+    <button id="stopAudio" class="speech-rate-button" type="button" hidden>Wiedergabe stoppen</button>
+    <output id="speechRateValue" class="preference-value" aria-live="polite">Sprechtempo: 1×</output>
     <button id="speechRateButton" class="speech-rate-button" type="button" aria-pressed="false">
       Langsamer sprechen
     </button>
     <details class="device-setup">
-      <summary>Gerät durch Pflegepersonal einrichten</summary>
+      <summary>Geräteeinrichtung · Pflegepersonal</summary>
       <form id="deviceSetupForm">
         <label for="deviceTokenInput">Gerätezugangscode</label>
         <input id="deviceTokenInput" type="password" autocomplete="off">
@@ -52,7 +69,7 @@
     </details>
   </main>
 
-  <script src="/static/resident/api-service.js"></script>
-  <script src="/static/resident/app.js"></script>
+  <script src="/static/resident/api-service.js?v=20261223-preferences"></script>
+  <script src="/static/resident/app.js?v=20261223-preferences"></script>
 </body>
 </html>

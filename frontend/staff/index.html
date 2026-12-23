@@ -1,31 +1,68 @@
 <!doctype html>
 <html lang="de">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MIA - Pflegepersonal</title>
-  <link rel="stylesheet" href="/static/staff/styles.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIA | Pflegepersonal</title><link rel="stylesheet" href="/static/staff/styles.css?v=20261223-preferences">
 </head>
 <body>
-  <main>
-    <h1>MIA – Pflegepersonal</h1><p class="hint">Bewohner verwalten, Inhalte als Entwurf speichern und anschließend veröffentlichen.</p><nav><a href="#residentsHeading">Bewohner</a> · <a href="#activityForm">Aktivitäten</a> · <a href="#mealForm">Mahlzeiten</a> · <a href="#scheduleHeading">Wochenplan</a> · <a href="#management">Übersicht</a></nav>
-    <label>Administrator-Schlüssel
-      <input id="adminKey" type="password" autocomplete="off">
-    </label><p class="hint">Geben Sie den Administrator-Schlüssel ein.</p>
-
-    <section aria-labelledby="residentsHeading">
-      <h2 id="residentsHeading">Bewohner verwalten</h2>
-      <div class="resident-search">
-        <label for="residentSearch">Bewohner suchen</label>
-        <input id="residentSearch" type="search" placeholder="Name oder ID">
-        <button id="searchResidentsButton" type="button">Suchen</button>
-      </div>
-      <ul id="residentList" class="resident-list" aria-live="polite"></ul>
-
-      <p class="hint">Name und Alter oder Geburtsdatum sind erforderlich.</p><h3 id="residentFormHeading">Bewohner hinzufügen</h3>
-      <form id="residentForm">
+<a class="skip" href="#main">Zum Inhalt</a>
+<div class="shell">
+<aside class="sidebar">
+ <a class="brand" href="/staff"><span class="brand-mark">M</span><span>MIA<small>Pflegepersonal</small></span></a>
+ <nav aria-label="Hauptnavigation">
+ <button class="nav-link" data-view="schedule" aria-current="page"><span aria-hidden="true">▦</span> Wochenplan</button>
+ <button class="nav-link" data-view="residents"><span aria-hidden="true">☷</span> Bewohner</button>
+ <button class="nav-link" data-view="history"><span aria-hidden="true">◷</span> Teilnahmeverlauf</button>
+ </nav>
+ <div class="sidebar-bottom"><a href="/" target="_blank" rel="noopener">Bewohneransicht öffnen</a><p>Lokaler Prototyp</p></div>
+</aside>
+<main id="main">
+ <header class="topbar"><div><p class="eyebrow">MIA · Verwaltung</p><h1 id="pageTitle">Wochenplan</h1></div><div class="connection"><span id="connectionStatus" role="status">Nicht verbunden</span><button id="disconnect" class="secondary" hidden>Abmelden</button></div></header>
+ <section id="loginPanel" class="panel login-panel" aria-labelledby="loginTitle">
+ <div><h2 id="loginTitle">Zugang zur Verwaltung</h2><p class="muted">Geben Sie Ihren Administrator-Schlüssel ein, um Bewohner und Wochenpläne zu verwalten.</p></div>
+ <form id="loginForm" class="login-form"><label>Administrator-Schlüssel<input id="adminKey" type="password" required autocomplete="off"></label><button type="submit">Verbinden</button></form>
+ <p id="loginMessage" role="status" class="error"></p>
+ </section>
+ <div id="workspace" hidden>
+ <section id="scheduleView" aria-labelledby="pageTitle">
+  <div class="page-intro"><p>Aktivitäten und Mahlzeiten planen und für Bewohner freigeben.</p><div class="actions"><button id="newActivity">+ Aktivität</button><button id="newMeal" class="secondary">+ Mahlzeit</button></div></div>
+  <div class="metric-grid"><article class="metric"><span>Aktivitäten dieser Woche</span><strong id="activityCount">0</strong></article><article class="metric"><span>Mahlzeiten dieser Woche</span><strong id="mealCount">0</strong></article><article class="metric"><span>Offene Entwürfe</span><strong id="draftCount">0</strong></article></div>
+  <section class="panel calendar-panel">
+   <div class="section-head"><div><h2 id="weekLabel">Woche</h2><p class="muted" id="scheduleMessage" role="status"></p></div><div class="actions week-controls"><button id="previousWeek" class="secondary" aria-label="Vorherige Woche">←</button><button id="todayButton" class="secondary">Heute</button><button id="nextWeek" class="secondary" aria-label="Nächste Woche">→</button><label class="date-control">Datum<input id="scheduleDate" type="date" aria-label="Tag auswählen"></label><button id="refreshSchedule" class="secondary">Aktualisieren</button></div></div>
+   <div id="weekDays" class="week-days" aria-label="Wochentage"></div>
+  </section>
+  <section class="panel plan-panel">
+   <div class="section-head"><div><h2 id="dayLabel">Tagesplan</h2><p class="muted" id="contentStatus" role="status"></p></div><label class="toggle"><input id="showWeek" type="checkbox"> Gesamte Woche anzeigen</label></div>
+   <div class="filters"><label>Einträge<select id="typeFilter"><option value="">Alle Einträge</option><option value="activity">Aktivitäten</option><option value="meal">Mahlzeiten</option></select></label><label>Status<select id="statusFilter"><option value="">Alle Status</option><option value="draft">Entwurf</option><option value="published">Veröffentlicht</option></select></label><label>Priorität<select id="priorityFilter"><option value="">Alle Prioritäten</option><option value="high">Hoch</option><option value="normal">Normal</option><option value="low">Niedrig</option></select></label><label>Suche<input id="contentSearch" type="search" placeholder="Titel, Bewohner oder Ort"></label></div>
+   <div id="scheduleList" class="schedule-list"></div>
+  </section>
+ </section>
+ <section id="residentsView" hidden>
+ <div class="page-intro"><p>Profile, Einstellungen und Geräte verwalten.</p><button id="newResident">+ Bewohner hinzufügen</button></div>
+ <section class="panel"><div class="section-head"><div><h2>Bewohner</h2><p class="muted" id="residentMessage" role="status"></p></div><div class="resident-search"><label>Suche<input id="residentSearch" type="search" placeholder="Name oder ID"></label><button id="searchResidentsButton" class="secondary">Suchen</button></div></div>
+ <ul id="residentList" class="resident-list"></ul><p class="privacy-note">Nur notwendige Informationen eintragen. Im Prototyp ausschließlich fiktive Daten verwenden.</p></section>
+ </section>
+ <section id="historyView" hidden aria-labelledby="pageTitle">
+  <div class="page-intro"><p>Nachvollziehen, wann und wie die Teilnahme einzelner Bewohner erfasst oder korrigiert wurde.</p></div>
+  <section class="panel">
+   <h2>Teilnahmeverlauf</h2><p class="muted">Filtern nach dem Datum der Aktivität. Auch Änderungen an gelöschten Terminen bleiben sichtbar.</p>
+   <form id="historyFilters" class="history-filters">
+    <label>Von<input id="historyStart" type="date" required></label>
+    <label>Bis<input id="historyEnd" type="date" required></label>
+    <label>Bewohner<select id="historyResident"><option value="">Alle Bewohner</option></select></label>
+    <label>Neuer Teilnahmestatus<select id="historyStatus"><option value="">Alle Status</option></select></label>
+    <button type="submit">Verlauf anzeigen</button>
+   </form>
+   <p id="historyMessage" class="muted" role="status"></p>
+   <div id="historyList" class="schedule-list"></div>
+   <div class="actions history-paging"><button id="historyPrevious" class="secondary" disabled>Zurück</button><button id="historyNext" class="secondary" disabled>Weiter</button></div>
+  </section>
+ </section>
+ </div>
+</main></div>
+<dialog id="residentDialog" aria-labelledby="residentFormHeading"><h2 id="residentFormHeading">Bewohner hinzufügen</h2><p class="muted">Name und Alter oder Geburtsdatum sind erforderlich.</p><form id="residentForm">
         <input id="residentId" name="id" type="hidden">
-        <label>Vollständiger Name
+        <label>Vollständiger Name *
           <input name="full_name" required maxlength="200">
         </label>
         <label>Alter
@@ -40,20 +77,23 @@
         <label>Bevorzugter Name
           <input name="preferred_name" maxlength="100">
         </label>
-        <label>Sprache
+        <label>Bevorzugte Sprache
           <select name="preferred_language">
             <option value="de">Deutsch</option>
-            <option value="en">English</option>
-            <option value="tr">Türkçe</option>
+            <option value="en">English (noch nicht verfügbar)</option>
+            <option value="tr">Türkçe (noch nicht verfügbar)</option>
           </select>
+          <small class="muted" id="profileLanguageHint">MIA versteht und spricht derzeit Deutsch. Andere Sprachwünsche werden nur gespeichert.</small>
         </label>
         <label>Sprechtempo
-          <input name="voice_rate" type="number" min="0.5" max="2" step="0.1" value="1">
+          <input name="voice_rate" type="number" min="0.5" max="2" step="0.1" value="1" required>
+          <small class="muted">1,0 = normal · 0,8 = langsamer · 1,2 = schneller</small>
         </label>
         <label>Lautstärke
-          <input name="voice_volume" type="number" min="0" max="100" value="70">
+          <input name="voice_volume" type="number" min="0" max="100" value="70" required>
+          <small class="muted">0–100 % · 0 = stumm</small>
         </label>
-        <label>Allgemeine Hinweise
+        <label>Allgemeine Hinweise (optional)
           <textarea name="general_notes" maxlength="2000"></textarea>
         </label>
         <label>Notfallkontakt (falls erforderlich und autorisiert)
@@ -64,74 +104,51 @@
           Autorisierung zur Speicherung dieses Notfallkontakts liegt vor
         </label>
         <button id="saveResidentButton" type="submit">Bewohner speichern</button>
-        <button id="cancelResidentEditButton" type="button" hidden>Bearbeitung abbrechen</button>
-      </form>
-      <p id="residentMessage" role="status"></p>
-      <p id="deviceMessage" role="status"></p>
-      <p class="privacy-note">Nur notwendige Informationen eintragen. Bewohnerdaten nicht in öffentlichen Demos verwenden.</p>
-    </section>
-
-    <section>
-      <h2>Aktivität erstellen</h2>
-      <form id="activityForm">
+        <button id="cancelResidentEditButton" type="button" class="secondary">Abbrechen</button>
+      </form><p id="residentFormError" class="error" role="alert"></p></dialog>
+<dialog id="activityDialog" aria-labelledby="activityHeading"><h2 id="activityHeading">Aktivität erstellen</h2><p class="muted" id="activityHint">Entwürfe sind für Bewohner erst nach der Veröffentlichung sichtbar.</p><form id="activityForm">
         <label>Bewohner
           <select id="activityResidentId" name="resident_id" required>
             <option value="">Bewohner auswählen</option>
           </select>
         </label>
-        <label>Titel *<input name="title" placeholder="Titel" required></label>
+        <label>Titel *<input name="title" maxlength="200" placeholder="z. B. Musikstunde" required></label>
         <label>Datum *<input name="date" type="date" required></label>
         <label>Uhrzeit<input name="start_time" type="time"></label>
         <label>Endzeit<input name="end_time" type="time"></label>
-        <label>Ort<input name="location" placeholder="Ort"></label>
-        <label>Beschreibung<input name="description" placeholder="Beschreibung"></label>
+        <label>Ort<input name="location" placeholder="z. B. Gemeinschaftsraum"></label>
+        <label>Beschreibung<input name="description" maxlength="1000" placeholder="Optional"></label>
+        <label>Priorität<select name="priority"><option value="normal">Normal</option><option value="high">Hoch (wichtig)</option><option value="low">Niedrig</option></select></label>
+        <label>Erinnerung<select name="reminder_minutes" id="reminderMinutes"><option value="">Keine Erinnerung</option><option value="0">Zum Beginn</option><option value="5">5 Minuten vorher</option><option value="10">10 Minuten vorher</option><option value="15">15 Minuten vorher</option><option value="30">30 Minuten vorher</option><option value="60">60 Minuten vorher</option></select><small class="muted" id="reminderHint">Mit Startzeit und nach Veröffentlichung aktiv.</small></label>
+        <label id="recurrenceField">Wiederholung<select name="recurrence" id="recurrenceChoice"><option value="none">Einmalig</option><option value="daily">Täglich</option><option value="weekly">Wöchentlich am selben Wochentag</option><option value="monthly">Monatlich am selben Kalendertag</option></select></label>
+        <label id="recurrenceEndField" hidden>Wiederholen bis (einschließlich)<input type="date" name="recurrence_until" id="recurrenceEnd" disabled></label>
+        <p id="recurrencePreview" class="recurrence-preview" role="status" hidden></p>
         <button type="submit">Als Entwurf speichern</button>
-        <button type="button" class="secondary cancel-schedule-edit" hidden>Bearbeitung abbrechen</button>
-      </form>
-    </section>
-
-    <section>
-      <h2>Mahlzeit erstellen</h2>
-      <form id="mealForm">
+        <button type="button" class="secondary cancel-schedule-edit">Abbrechen</button>
+      </form><p id="activityError" class="error" role="alert"></p></dialog>
+<dialog id="mealDialog" aria-labelledby="mealHeading"><h2 id="mealHeading">Mahlzeit erstellen</h2><p class="muted" id="mealHint">Entwürfe sind für Bewohner erst nach der Veröffentlichung sichtbar.</p><form id="mealForm">
         <label>Datum *<input name="date" type="date" required></label>
         <label>Mahlzeit<select name="meal_type">
           <option>Mittagessen</option>
           <option>Abendessen</option>
           <option>Frühstück</option>
         </select></label>
-        <label>Speise *<input name="option_description" placeholder="Speise" required></label>
+        <label>Speise *<input name="option_description" placeholder="z. B. Kartoffelsuppe" maxlength="1000" required></label>
         <button type="submit">Als Entwurf speichern</button>
-        <button type="button" class="secondary cancel-schedule-edit" hidden>Bearbeitung abbrechen</button>
-      </form>
-    </section>
-
-    <section>
-      <h2>Entwurf manuell veröffentlichen</h2><p class="hint">Alternativ können Sie direkt nach dem Speichern oder in der Übersicht veröffentlichen.</p>
-      <form id="publishForm">
-        <label>Eintragstyp<select name="kind">
-          <option value="activity">Aktivität</option>
-          <option value="meal">Mahlzeit</option>
-        </select></label>
-        <label>Eintrags-ID *<input name="id" type="number" min="1" placeholder="Eintrags-ID" required></label>
-        <button type="submit">Veröffentlichen</button>
-      </form>
-    </section>
-
-    <section aria-labelledby="scheduleHeading">
-      <h2 id="scheduleHeading">Wochenplan &amp; Speiseplan</h2>
-      <div class="schedule-controls">
-        <button id="previousWeek" type="button">Vorherige Woche</button>
-        <label>Woche auswählen <input id="scheduleDate" type="date"></label>
-        <button id="nextWeek" type="button">Nächste Woche</button>
-        <button id="refreshSchedule" type="button">Aktualisieren</button>
-      </div>
-      <p id="scheduleMessage" role="status"></p>
-      <div id="scheduleList"></div>
-    </section>
-    <section id="management"><h2>Aktivitäten und Mahlzeiten verwalten</h2><div class="filters"><label>Status<select id="statusFilter"><option value="">Alle</option><option value="draft">Entwürfe</option><option value="published">Veröffentlicht</option></select></label><label>Suche<input id="contentSearch" type="search" placeholder="Titel, Bewohner oder ID"></label><button id="refreshContent" type="button">Aktualisieren</button></div><p id="contentStatus" role="status"></p><h3>Aktivitäten</h3><div id="activityList" class="content-list"></div><h3>Mahlzeiten</h3><div id="mealList" class="content-list"></div></section>
-    <p id="message" role="status"></p>
-  </main><dialog id="feedbackDialog" aria-labelledby="feedbackTitle"><h2 id="feedbackTitle"></h2><p id="feedbackText" role="status"></p><div id="feedbackExtra"></div><div id="feedbackActions" class="dialog-actions"></div><button id="closeFeedback" type="button" class="secondary">Schließen</button></dialog>
-  <script src="/static/staff/app.js"></script>
-</body>
-</html>
-
+        <button type="button" class="secondary cancel-schedule-edit">Abbrechen</button>
+      </form><p id="mealError" class="error" role="alert"></p></dialog>
+<dialog id="participationDialog" aria-labelledby="participationTitle">
+ <h2 id="participationTitle">Teilnahme erfassen</h2>
+ <p id="participationDetails" class="muted"></p>
+ <p class="participation-note">Erfassen Sie nur die Teilnahme der ausgewählten Person. Der veröffentlichte Termin und die Teilnahme anderer Bewohner bleiben unverändert.</p>
+ <form id="participationForm" hidden>
+  <label>Bewohner<select id="participationResident" required></select></label>
+  <label>Teilnahmestatus<select id="participationStatus" required></select></label>
+  <p id="participationCurrent" class="muted"></p>
+  <button type="submit" id="saveParticipation">Teilnahme speichern</button>
+ </form>
+ <p id="participationMessage" role="status"></p>
+ <div class="dialog-actions"><button type="button" class="secondary" id="reloadParticipation">Neu laden</button><button type="button" class="secondary" id="closeParticipation">Schließen</button></div>
+</dialog>
+<dialog id="feedbackDialog" aria-labelledby="feedbackTitle"><h2 id="feedbackTitle"></h2><p id="feedbackText" role="status"></p><div id="feedbackExtra"></div><div id="feedbackActions" class="dialog-actions"></div><button id="closeFeedback" class="secondary" type="button">Schließen</button></dialog>
+<script src="/static/staff/app.js?v=20261223-preferences"></script></body></html>

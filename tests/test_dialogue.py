@@ -42,3 +42,18 @@ def test_extended_safety_intents():
     for question in questions:
         assert recognize_intent(question) == "help", question
 
+
+
+def test_spoken_month_dates_and_year_boundary():
+    from backend.app.formatting import format_relative_date
+    today = date(2026, 12, 31)
+    assert resolve_date("Was gibt es am ersten Januar 2027?", today) == date(2027, 1, 1)
+    assert resolve_date("Was passiert am 24. Dezember?", today) == date(2026, 12, 24)
+    assert resolve_date("Was gibt es morgen?", today) == date(2027, 1, 1)
+    assert format_relative_date(date(2027, 1, 10), today) == "Am zehnten Januar 2027"
+
+
+def test_invalid_spoken_date_is_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        resolve_date("Was passiert am 31. Februar 2027?", date(2026, 12, 31))

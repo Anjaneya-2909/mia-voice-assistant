@@ -1,8 +1,10 @@
 import re
+from .clock import local_today
 from datetime import date, timedelta
 from typing import Literal
+from .formatting import MONTHS, ORDINAL_DAYS
 
-Intent = Literal['activities', 'meals', 'date', 'repeat', 'stop', 'follow_up', 'next_activity', 'help', 'unknown']
+Intent = Literal['activities', 'meals', 'date', 'repeat', 'stop', 'follow_up', 'next_activity', 'help', 'greeting', 'unknown']
 
 
 def normalize(text: str) -> str:
@@ -27,8 +29,17 @@ def extract_period(text: str) -> tuple[str, str] | None:
     return None
 
 
+def has_explicit_date(text: str) -> bool:
+    text = normalize(text)
+    return bool(re.search(
+        r"\b(?:heute|morgen|übermorgen|uebermorgen|gestern|vorgestern)\b"
+        r"|\d{1,2}\.\d{1,2}|\d{4}-\d{2}-\d{2}"
+        r"|\b(?:" + "|".join(m.casefold() for m in MONTHS) + r")\b", text
+    ))
+
+
 def resolve_date(text: str, today: date | None = None) -> date:
-    today = today or date.today()
+    today = today or local_today()
     text = normalize(text)
     match = re.search(r'\b\d{4}-\d{2}-\d{2}\b', text)
     if match:
@@ -36,6 +47,18 @@ def resolve_date(text: str, today: date | None = None) -> date:
     match = re.search(r'\b(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\b', text)
     if match:
         return date(int(match[3] or today.year), int(match[2]), int(match[1]))
+    # Whisper may produce either "24. Dezember" or "vierundzwanzigsten Dezember".
+    for month, name in enumerate(MONTHS, 1):
+        match = re.search(r"\b(\d{1,2}|[a-zäöüß]+)\.?\s+" + name.casefold() + r"(?:\s+(\d{4}))?\b", text)
+        if match:
+            word = match[1]
+            day = int(word) if word.isdigit() else next(
+                (i for i, ordinal in enumerate(ORDINAL_DAYS, 1)
+                 if word in (ordinal, ordinal+"n", ordinal+"r", ordinal+"s")), None)
+            if day is not None:
+                return date(int(match[2] or today.year), month, day)
+    if any(re.search(r"\b" + name.casefold() + r"\b", text) for name in MONTHS):
+        raise ValueError("Please specify a calendar day")
     text = re.sub(r"\b(?:heute morgen|am morgen)\b", "heute", text)
     for word, offset in [('übermorgen', 2), ('uebermorgen', 2), ('vorgestern', -2), ('morgen', 1), ('gestern', -1), ('heute', 0)]:
         if re.search(r'\b' + word + r'\b', text):
@@ -70,4 +93,6 @@ def recognize_intent(text: str) -> Intent:
         return 'follow_up'
     if re.search(r'\b(?:aktivität\w*|programm|passiert|gibt es|veranstaltung\w*|tagesplan|angebote|geplant|findet statt)\b', text):
         return 'activities' 
-    return 'unknown'
+    if re.fullmatch(r"(?:hallo|guten morgen|guten tag|guten abend|hi|servus)(?:[ ,]+mia)?[.!? ]*", text):
+        return 'greeting'
+    return 'unknown' 

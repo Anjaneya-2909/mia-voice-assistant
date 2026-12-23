@@ -9,6 +9,18 @@ window.MiaApiService = (() => {
     window.localStorage.setItem(deviceTokenKey, token);
   }
 
+  async function devicePreferences(token = window.localStorage.getItem(deviceTokenKey)) {
+    if (!token) throw new Error("Dieses Gerät ist noch nicht eingerichtet.");
+    const response = await fetch("/v1/device", {headers: {"X-MIA-Device-Token": token}, cache:"no-store"});
+    const data = await response.json();
+    if (!response.ok) {
+      const error = new Error(typeof data.detail === "string" ? data.detail : "Gerät konnte nicht überprüft werden.");
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
   async function turn({ sessionId, text }) {
     const deviceToken = window.localStorage.getItem(deviceTokenKey);
     if (!deviceToken) {
@@ -37,7 +49,8 @@ window.MiaApiService = (() => {
     return {
       intent: data.intent,
       responseText: data.response_text,
-      status: data.status
+      status: data.status,
+      preferences: data.preferences
     };
   }
 
@@ -78,5 +91,18 @@ window.MiaApiService = (() => {
     return response.blob();
   }
 
-  return { hasDeviceToken, saveDeviceToken, turn, transcribe, synthesize };
+  async function reminderRequest(path, body) {
+    const token = window.localStorage.getItem(deviceTokenKey);
+    if (!token) throw Object.assign(new Error("Gerät nicht eingerichtet."), {status:401});
+    const options = {headers: {"X-MIA-Device-Token": token}, cache:"no-store"};
+    if(typeof AbortSignal.timeout==="function")options.signal=AbortSignal.timeout(8000);
+    if (body) { options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body); }
+    const response=await fetch(path,options);
+    const data=await response.json();
+    if(!response.ok)throw Object.assign(new Error(typeof data.detail==="string"?data.detail:"Erinnerung nicht verfügbar."),{status:response.status});
+    return data;
+  }
+  async function reminders(){return reminderRequest("/v1/reminders");}
+  function acknowledgeReminder(id,version){return reminderRequest("/v1/reminders/"+encodeURIComponent(id)+"/acknowledge",{version});}
+  return { hasDeviceToken, saveDeviceToken, devicePreferences, turn, transcribe, synthesize, reminders, acknowledgeReminder };
 })();
